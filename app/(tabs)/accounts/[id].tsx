@@ -15,6 +15,7 @@ import { useAccount, useAccounts } from "../../../db/queries/accounts";
 import { useCategories } from "../../../db/queries/categories";
 import { useSettings } from "../../../db/queries/settings";
 import { useAccountTransactions } from "../../../db/queries/transactions";
+import { useLastReconciliation } from "../../../db/queries/reconciliations";
 import { addToBucket, sortedBuckets, type Bucket } from "../../../services/breakdown";
 import {
   getAccountBalanceMinor,
@@ -55,6 +56,7 @@ export default function AccountDetailScreen() {
     ensureMaterialized(db, { through: range.end });
   }, [range.end]);
   const { data: periodTransactions } = useAccountTransactions(accountId, range);
+  const lastReconciled = useLastReconciliation(accountId);
 
   // "As of" the end of the viewed period, not always today — so navigating
   // to a past month moves these figures the same way Income/Expense do.
@@ -347,6 +349,27 @@ export default function AccountDetailScreen() {
               <Link href={`/transaction/new?accountId=${accountId}&type=transfer`} asChild>
                 <Pressable accessibilityRole="button" className="min-h-11 flex-1 items-center justify-center rounded-full bg-transfer-soft">
                   <Text className="font-semibold text-transfer">Transfer</Text>
+                </Pressable>
+              </Link>
+            </View>
+
+            {/* Reconcile (spec.md §5.27). */}
+            <View className="flex-row items-center justify-between gap-3">
+              <Link href={`/reconcile/history/${accountId}`} asChild>
+                <Pressable accessibilityRole="link" hitSlop={8} className="min-h-11 flex-1 justify-center">
+                  <Text className="text-xs text-fg-muted" numberOfLines={2}>
+                    {lastReconciled
+                      ? `Last reconciled ${lastReconciled.asOfDate.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}${
+                          lastReconciled.changedSinceMinor !== null ? " · balance changed since" : ""
+                        }`
+                      : "Not reconciled yet"}
+                  </Text>
+                </Pressable>
+              </Link>
+              <Link href={`/reconcile?accountId=${accountId}`} asChild>
+                <Pressable accessibilityRole="button" className="min-h-11 flex-row items-center gap-1.5 rounded-full border border-glass-border px-4">
+                  <Icon name="check-circle" size={16} color={colors.accent} />
+                  <Text className="font-semibold text-accent">Reconcile</Text>
                 </Pressable>
               </Link>
             </View>

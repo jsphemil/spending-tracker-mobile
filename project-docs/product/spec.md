@@ -48,6 +48,7 @@ pushed to a later phase) · ❌ Dropped (cut from scope).
 | §5.24 | Erebor V4 — Calm UI/UX Redesign | ✅ Built & Verified | **Live in Production 2026-10-07 as 4.0.0, versionCode 24** (Internal testing first, then promoted; merged to master). Started 2026-10-05. Presentation-only: Octet blue palette for Light and Dark, progressive-disclosure Dashboard/Analytics, Transactions filter sheet + search, grouped Accounts, rethemed widgets. Financial logic and schema untouched. Phases 1–7 verified on-device 2026-10-05; performance pass done; version 4.0.0. **4.1.0 (vc25), live 2026-10-08:** Analytics custom date range + Wallet icon fix. |
 | §5.25 | Safe to Spend + 4.3.0 usage fixes | ✅ Built & Verified | **Built 2026-11-12 as 4.3.0, vc27 (Internal testing only); shipped to Production inside 5.0.0 (§5.26).** Widget follow-ups (customise, picker preview, logo, + button) logged in the Obsidian usage note. From the Obsidian usage observations: (1) Safe to Spend — per-account `safe_to_spend_enabled` (migration `0019`, null = savings/wallet by default), Dashboard card `safeToSpend`, and a new Glance widget (`SafeToSpendGlanceWidget.kt`) sharing the rule in `services/safeToSpend.ts`; (2) Budget Mode card shows the cap remaining and labels it a limit, not the balance (§5.5); (3) Commitments lists a pending occurrence whose rule was closed by a later "this and all future" split (`commitmentEntries`, §5.16); (4) net worth privacy toggle removed (§5.19). App changes verified on the Pixel_10 emulator; widget verified on the Pixel. |
 | §5.26 | 5.0.0 — refunds, statements, FY, AMOLED, widget polish | ✅ Built & Verified | **Promoted to Production 2026-11-12 after the owner verified it on the Pixel from Internal testing (widget included).** Built 2026-11-12 as vc28 (EAS `ab104621`), replaces 4.3.0 (vc27, Internal testing only).** (1) Refunds: an expense with a negative amount (Refund toggle on Expense; never recurring), so every expense sum, budget, balance and the Kotlin widget SQL nets it unchanged; (2) PDF statement via `expo-print` (`services/pdfReport.ts`, shares the CSV's `loadExportRows`); (3) `settings.fyStartMonth` + Financial Year screen, Analytics This FY / Last FY shortcuts, `categories.budgetPeriod` month/year budgets (migration `0020`); (4) Black (AMOLED) theme; (5) Safe to Spend widget: logo, "+" opens a new expense, picker preview (`previewLayout`), long-press Customise (opacity per widget + the shared per-account toggle, written natively). Verified on the Pixel_10 emulator; widget changes verified on the Pixel. Code-reviewed (sonnet); all 6 findings fixed. |
+| §5.27 | Balance reconciliation | 🚧 In Progress | **Built 2026-11-29 as 5.1.0; verified on the Pixel_10 emulator the same day (upgrade over 0020 data, single and batch reconcile, card, past date, history flags, reminder scheduling); awaiting the owner's phone check before the Play build.** Type an account's real balance (a card's amount owed) for today or a past day; the gap becomes an Adjusting income/expense. One account or all at once; full history with edited/deleted/changed-since flags; optional monthly reminder. Migration `0021`. See §5.27. |
 | §5.2a | New Transaction Quick-Entry Redesign | ✅ Built & Verified | **Live in Production 2026-11-03 as 4.2.0, versionCode 26.** Resumed 2026-11-02 from a handoff delivered 2026-10-28. Implemented and verified on-device the same day (Nothing Phone 1, over Metro/USB). `tsc`/`lint`/`jest` (155/155) clean. See §5.2a body below for what was confirmed on-device and the remaining known gaps. No schema change. |
 
 **Remaining known gaps** (everything else above is fully verified,
@@ -1891,6 +1892,65 @@ overdrawn savings or wallet account appears in neither tile. Also flagged (code 
 8. ✅ Accessibility: roles/states on controls, no text under 12px. (A very
    large system-font pass on the user's own phone is still worth doing.)
 9. ✅ Regression: independent code review (approve with notes; all findings fixed, Full-history repeat bug reproduced and verified fixed) and test review (conditional go; added likeForLikeRanges + net-worth-change tests, 142 tests pass). Shipped: vc24 → Internal testing (verified on the user's Pixel 10) → Production 2026-10-07.
+
+### 5.27 Balance reconciliation 🚧 In Progress
+
+**Requested 2026-11-29** (Obsidian usage observations; requirements
+settled by questionnaire the same day). The app's balance can drift from
+the bank's — a missed entry, a fee, interest. Reconciling corrects it.
+
+- **What it writes.** The user types the real balance at the end of a
+  chosen day (today by default, any past day, never a future one, never
+  before the account's first entry or creation). The app compares it with
+  `getAccountBalanceMinor` cut off at the start of the next day — so
+  entries dated later in the month are excluded and listed as a note —
+  and writes the difference as a **normal income (real is higher) or
+  expense (real is lower)** under the **"Adjusting"** category, found by
+  name and kind or created. Adjustments therefore count in every report,
+  budget, export and widget like any other entry; this was the user's
+  explicit choice over a reports-neutral adjustment type. A downward
+  adjustment uses Budget Mode's cap and counts as "an expense today" for
+  the expense reminder. Note "Balance reconciliation" unless the user
+  types one. Today's adjustment is stamped now; a past day's at noon.
+- **Credit cards** are entered as the amount owed, with a "card is in
+  credit" switch.
+- **Matching balances** write no transaction; the check is still recorded.
+- **Batch.** Opened from an account (`/reconcile?accountId=`) it shows that
+  account; from the Accounts tab header or Settings → Manage it lists all
+  accounts, and blank rows are skipped. The save is one database
+  transaction that re-reads every balance, so it writes all rows or none.
+- **History** (`reconciliations` table, migration `0021`): date, actual,
+  app balance at the time, link to the adjustment and a snapshot of it
+  (type, amount, date). Flags are derived at read time, never stored:
+  *adjustment edited* (amount, type, account or date differ from the
+  snapshot — a note or category change doesn't count), *adjustment
+  deleted* (`transaction_id` set null by the FK), and *balance for that day
+  changed since, by X* (only on the newest check for each day). The
+  adjustment stays an ordinary, editable, deletable transaction. Deleting
+  the account deletes its history (cascade). The account screen shows
+  "Last reconciled …" linking to History.
+- **Reminder**, off by default (Settings → Notifications): the last day or
+  1–4 days before it (default the second-last day), at a chosen time. Date
+  triggers fire once, so the next three months are scheduled under fixed
+  ids and re-derived on app open, after a save and on a setting change;
+  today's is skipped once every account has a check made today.
+- **Unchanged:** `services/balance.ts`, the widgets' native code, Safe to
+  Spend, backup/restore (the new table rides along in `VACUUM INTO`).
+- **Verified 2026-11-29 on the Pixel_10 emulator** over fictional data
+  rolled back to migration 0020, so 0021 ran on populated tables: single
+  and all-accounts reconcile (blank row skipped, match recorded with no
+  transaction, card owed), later-dated rent excluded and noted, past-day
+  picker capped at today, Adjusting created once and reused, edit of an
+  adjustment flagged with "changed since, by +₹181", reminder scheduling
+  three months ahead with today skipped once all accounts were done, and
+  cancelled when switched off. Code review: approve, two low findings fixed
+  (no DB write during render; "last reconciled" reads one row). Test
+  review: two missing tests added (recurring materialization before the
+  read; account delete after an adjustment was deleted).
+- Code: `services/reconciliation.ts` (20 tests in
+  `__tests__/reconciliation.test.ts`), `db/actions/reconciliations.ts`,
+  `db/queries/reconciliations.ts`, `app/reconcile/index.tsx`,
+  `app/reconcile/history/[id].tsx`, `services/notifications.ts`.
 
 ## 6. Explicitly out of scope for v1
 

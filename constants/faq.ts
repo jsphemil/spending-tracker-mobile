@@ -60,6 +60,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
           "A credit card account's balance is naturally negative — that's what you owe. The ring shows how much of your limit is used, and 'available credit' is the limit minus what's owed. Paying the card is a transfer from your bank account to the card, not an expense.",
       },
       {
+        question: "My balance in the app doesn't match my bank. How do I fix it?",
+        answer:
+          "Reconcile it: tap Reconcile on the account (or Reconcile accounts on the Accounts tab to do several at once), pick the day, and type what your bank shows — for a card, the amount owed. The app compares it with its own balance at the end of that day and adds the difference as an Adjusting income or expense. Entries dated later aren't counted. If it already matches, the check is just recorded. Each account's History shows every check, and says when an adjustment was edited or deleted, or when the balance for that day changed afterwards. You can turn on a monthly reminder in Settings → Notifications.",
+      },
+      {
         question: "Why can't I delete an account?",
         answer:
           "An account with transactions can't be deleted, so your history stays consistent. Delete or move its transactions first. An account that only has its opening balance deletes cleanly.",

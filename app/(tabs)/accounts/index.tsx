@@ -59,6 +59,7 @@ export default function AccountsListScreen() {
   return (
     <View className="flex-1 bg-bg">
       <ScreenHeader title="Accounts">
+        <HeaderAction icon="check-circle" label="Reconcile accounts" href="/reconcile" />
         <HeaderAction icon="plus" label="New account" href="/account/new" />
       </ScreenHeader>
       <SectionList

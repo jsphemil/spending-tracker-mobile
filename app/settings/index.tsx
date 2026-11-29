@@ -31,7 +31,8 @@ export default function SettingsScreen() {
         <SettingsRow icon="piggy-bank" label="Funds" href="/fund" />
         <SettingsRow icon="calendar-sync-outline" label="Commitments" href="/commitments" />
         <SettingsRow icon="shape-outline" label="Categories" href="/categories" />
-        <SettingsRow icon="tag-outline" label="Tags" href="/tag" last />
+        <SettingsRow icon="tag-outline" label="Tags" href="/tag" />
+        <SettingsRow icon="check-circle" label="Reconcile accounts" href="/reconcile" last />
       </SettingsSection>
 
       <SettingsSection title="Preferences">

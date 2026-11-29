@@ -24,6 +24,9 @@ export function updateSettings(
     hintsSeen: string | null;
     tagsView: TagsView;
     fyStartMonth: number;
+    reconcileReminderEnabled: boolean;
+    reconcileReminderDaysBefore: number;
+    reconcileReminderTime: string;
   }>,
 ): void {
   db.update(settings).set(patch).where(eq(settings.id, id)).run();

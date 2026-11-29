@@ -22,7 +22,7 @@ import { SettingsProvider, useSettingsQuery } from "../db/queries/settings";
 import { ensureSeeded } from "../db/seed";
 import { useAppLock } from "../hooks/useAppLock";
 import { runAutoBackupIfDue } from "../services/dropbox";
-import { rescheduleExpenseReminder } from "../services/notifications";
+import { rescheduleExpenseReminder, rescheduleReconcileReminder } from "../services/notifications";
 import { cssVars, palette, resolveTheme } from "../theme/palette";
 import { paperTheme } from "../theme/paper";
 import migrations from "../drizzle/migrations";
@@ -76,6 +76,14 @@ export default function RootLayout() {
     // emission, so depending on it would reschedule constantly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings?.id, settings?.expenseReminderEnabled, settings?.expenseReminderTime]);
+
+  // Monthly reconcile reminder (spec.md §5.27), same check-on-open pattern.
+  useEffect(() => {
+    if (settings) {
+      rescheduleReconcileReminder(db, settings).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the fields the reminder derives from
+  }, [settings?.id, settings?.reconcileReminderEnabled, settings?.reconcileReminderDaysBefore, settings?.reconcileReminderTime]);
 
   return (
     <SettingsProvider value={settings}>
@@ -181,6 +189,16 @@ export default function RootLayout() {
             <Stack.Screen
               name="tag/[name]/edit"
               options={{ presentation: "modal", headerShown: true, title: "Edit Tag" }}
+            />
+            {/* Reconcile (spec.md §5.27): a form, so a modal; its history is a
+                plain pushed screen reachable from the account too. */}
+            <Stack.Screen
+              name="reconcile/index"
+              options={{ presentation: "modal", headerShown: true, title: "Reconcile accounts" }}
+            />
+            <Stack.Screen
+              name="reconcile/history/[id]"
+              options={{ headerShown: true, title: "Reconciliations" }}
             />
             <Stack.Screen
               name="backup/restore"

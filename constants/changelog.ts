@@ -16,6 +16,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "5.1.0",
+    date: "2026-11-29",
+    title: "Reconcile your balances",
+    highlights: [
+      "New: Reconcile. When an account doesn't match your bank, type the real balance (or what a card owes) for today or any past day. The difference is added as an Adjusting income or expense.",
+      "Reconcile one account from its screen, or all of them at once from the Accounts tab or Settings → Manage.",
+      "Each account keeps a history of its checks, and says when an adjustment was changed or the balance for that day moved afterwards.",
+      "An optional monthly reminder, on the day you choose near month-end, in Settings → Notifications.",
+    ],
+  },
+  {
     // 5.0.1–5.0.3 only reached Internal testing, so their changes are listed here.
     version: "5.0.4",
     date: "2026-11-13",

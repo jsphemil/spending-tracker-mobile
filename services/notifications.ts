@@ -3,6 +3,7 @@ import * as Notifications from "expo-notifications";
 
 import type { Db } from "../db/client";
 import { transactions } from "../db/schema";
+import { allAccountsReconciledOn, reconcileReminderDates } from "./reconciliation";
 
 // Extensible daily local-reminder scheduling (spec.md §5.19 "Expense
 // reminders"). A single fixed identifier per reminder kind lets this always
@@ -98,4 +99,45 @@ export async function rescheduleExpenseReminder(
     },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: fireAt },
   });
+}
+
+// Monthly reconcile reminder (spec.md §5.27). A date trigger fires once, so
+// the next three months are scheduled under fixed identifiers and
+// re-derived on app open, after a reconciliation and on a settings change —
+// the same replace-not-stack approach as the expense reminder. Today's is
+// dropped once every account has been reconciled today.
+const RECONCILE_REMINDER_IDS = ["reconcile-reminder-0", "reconcile-reminder-1", "reconcile-reminder-2"];
+
+export async function rescheduleReconcileReminder(
+  db: Db,
+  settings: { reconcileReminderEnabled: boolean; reconcileReminderDaysBefore: number; reconcileReminderTime: string },
+): Promise<void> {
+  for (const id of RECONCILE_REMINDER_IDS) {
+    await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  }
+  if (!settings.reconcileReminderEnabled) return;
+
+  const granted = await ensurePermission();
+  if (!granted) return;
+
+  const { hour, minute } = parseReminderTime(settings.reconcileReminderTime);
+  const now = new Date();
+  const dates = reconcileReminderDates(
+    now,
+    settings.reconcileReminderDaysBefore,
+    hour,
+    minute,
+    allAccountsReconciledOn(db, now),
+    RECONCILE_REMINDER_IDS.length,
+  );
+  for (let i = 0; i < dates.length; i++) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: RECONCILE_REMINDER_IDS[i],
+      content: {
+        title: "Time to reconcile?",
+        body: "Check your account balances against your bank and correct any gap.",
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: dates[i] },
+    });
+  }
 }

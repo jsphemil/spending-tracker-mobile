@@ -287,6 +287,38 @@ export const transactions = sqliteTable(
   ],
 );
 
+// Balance reconciliation (spec.md §5.27, 5.1.0): one row per check of an
+// account against its real balance at the end of `asOfDate` (local
+// midnight of the chosen day). The difference, if any, is a normal
+// income/expense transaction under "Adjusting", linked by transactionId.
+// "set null" means deleting that adjustment keeps the history row; the
+// adjustment* snapshot is what lets the history say "adjustment edited" or
+// "adjustment deleted" without any write hook on the transaction paths.
+// Every other status ("balance changed since") is derived at read time.
+export const reconciliations = sqliteTable(
+  "reconciliations",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    accountId: integer("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    asOfDate: integer("as_of_date", { mode: "timestamp" }).notNull(),
+    actualBalanceMinor: integer("actual_balance_minor").notNull(),
+    appBalanceMinor: integer("app_balance_minor").notNull(),
+    transactionId: integer("transaction_id").references(() => transactions.id, {
+      onDelete: "set null",
+    }),
+    // Null when the balances matched and no adjustment was written.
+    adjustmentType: text("adjustment_type", { enum: ["income", "expense"] }),
+    adjustmentAmountMinor: integer("adjustment_amount_minor"),
+    adjustmentDate: integer("adjustment_date", { mode: "timestamp" }),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [index("reconciliations_account_id_idx").on(table.accountId)],
+);
+
 export const transactionTags = sqliteTable(
   "transaction_tags",
   {
@@ -379,6 +411,13 @@ export const settings = sqliteTable("settings", {
   hintsSeen: text("hints_seen"),
   // Tags overview layout, remembered across restarts (migration 0018).
   tagsView: text("tags_view", { enum: TAGS_VIEWS }).notNull().default("grid"),
+  // Monthly reconcile reminder (spec.md §5.27, migration 0021). Fires
+  // `daysBefore` days before the month's last day (1 = the second-last day).
+  reconcileReminderEnabled: integer("reconcile_reminder_enabled", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  reconcileReminderDaysBefore: integer("reconcile_reminder_days_before").notNull().default(1),
+  reconcileReminderTime: text("reconcile_reminder_time").notNull().default("20:00"),
 });
 
 // Home Screen Widget (spec.md §5.11) — which accounts the "Accounts &
