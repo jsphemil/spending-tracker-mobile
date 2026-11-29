@@ -2076,7 +2076,7 @@ analytics, IAP)._
       review, regenerated in Claude Design using the actual icon file
       as reference; now uses the same chevron glyph and brand
       gradient as `assets/icon.png`.
-- [x] **Screenshots (V1 UI) — done 2026-08-28, now stale — see V2 set below.**
+- [x] **Screenshots (V1 UI) — done 2026-08-28, now stale — see V4 set below.**
       7 phone screenshots at `project-docs/store/assets/screenshots/`
       (1080×2340, RGB, no alpha), covering Dashboard (net worth, asset
       allocation, accounts card), Accounts, Transactions, Categories,
@@ -2091,11 +2091,8 @@ analytics, IAP)._
       shown email to `you@example.com`; (2) two of the regenerated
       screenshots (allocation legend, account list) had text wrapping
       and overlapping the line below it — fixed with a targeted
-      spacing prompt, verified clean on the third pass. **This set
-      shows the pre-V2 6-tab nav (Dashboard/Accounts/Transactions/
-      Commitments/Categories/Profile) and is what's still actually
-      live in the app** — don't swap the Play Console listing to the
-      V2 set below until §5.19 merges to `master` and ships.
+      spacing prompt, verified clean on the third pass. This set shows
+      the pre-V2 6-tab nav and is no longer the live listing.
 - [x] ~~**Screenshots (V2 UI), built 2026-09-04**~~ — superseded by the
       V4 set in `project-docs/store/assets/screenshots-v4/`, uploaded to
       the Play listing 2026-10-08.
