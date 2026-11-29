@@ -41,8 +41,13 @@ At the start of every new task or session, before continuing planned work:
 The user logs notes from using the app in the Obsidian note
 `C:/Users/jsphe/Dropbox/EMIL (personal)/Obsidian/Reflections/Notes/Erebor Wealth Management App/Usage Observations — Erebor.md`.
 
-- At the start of a session, read its **New observations** section and
-  triage each entry like a backlog Inbox item (fix, ask, or add to `backlog.md`).
+- Entries arrive two ways: the user writes them in the note, or asks you to
+  add them. When asked to add, record the entry under **New observations**
+  and do nothing else.
+- **Don't investigate, fix or triage entries until the user says to work on
+  them.** At session start, just read the section and say how many are pending.
+- When told to work on them, triage each entry like a backlog Inbox item
+  (fix, ask, or add to `backlog.md`).
 - After a build addresses an entry, move it under **Done** in a
   `### <version> (<versionCode>) — built <date>` heading, struck through
   with a one-line `→ Fixed. Cause: …` note, so New observations starts empty.

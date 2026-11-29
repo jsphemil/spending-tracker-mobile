@@ -10,7 +10,7 @@
 ## Status Dashboard
 
 _Kept current per CLAUDE.md's Idea Backlog Protocol — updated the
-moment a status genuinely changes, not batched. Last updated: 2026-11-12._
+moment a status genuinely changes, not batched. Last updated: 2026-11-29._
 
 **Legend:** ✅ Built & Verified (built *and* confirmed working on a
 real device/build) · 🚧 In Progress (code exists, not yet verified, or
@@ -30,7 +30,7 @@ pushed to a later phase) · ❌ Dropped (cut from scope).
 | §5.8 | Dashboard (V1 shape, superseded) | ✅ Built & Verified | V1 build (net worth gauge, trend chart, asset allocation donut, over-budget banner, embedded calendar, Accounts/Goals/Recent Transactions/Tags cards) was ✅ Built & Verified — UAT checklist §9 all pass. **Superseded 2026-09-02 by §5.19's Position/Performance/Action rebuild, which itself shipped and was verified on-device 2026-09-02 (versionCode 12, 2.0.0).** Kept here for history. |
 | §5.9 | Navigation (V1 shape, superseded) | ✅ Built & Verified | V1 (6 tabs: Dashboard, Accounts, Transactions, Commitments, Categories, Profile) was ✅ Built & Verified — UAT checklist §14. **Superseded 2026-09-02 by §5.19's 4-tab shell, shipped and verified on-device the same day (versionCode 12, 2.0.0).** Kept here for history. |
 | §5.10 | Profile Page (V1 shape, superseded) | ✅ Built & Verified | V1 was ✅ Built & Verified — display name, global switches, Base Currency, Dropbox section all confirmed via UAT checklist §13. **Superseded 2026-09-02 by §5.19's grouped Settings screen, shipped and verified on-device the same day.** The Light/Dark/System theme toggle removed 2026-08-28 (§5.18's dark-only decision) was **reinstated** as part of V2 and confirmed working — see §5.19's Theme V2. |
-| §5.11 | Home Screen Widget | 🚧 In Progress | Two separate selectable widgets, Android-only, matching the iOS-deferred decision. **Widget 1 (Accounts & Quick Add) built & verified 2026-08-29** — rewritten natively as Kotlin + Jetpack Glance (`modules/widget-bridge/`), replacing an earlier `react-native-android-widget` JS-library implementation entirely (that library turned out to be a classic bitmap-swap `AppWidgetProvider`, not real Glance). Selected accounts' balances + Income/Expense/Transfer quick-add pills, matching the app's real dark palette and semantic success/danger/transfer colors. A refresh-timing bug (shipped as versionCode 9) and a balance-cutoff bug — the widget showed a "now"-only balance instead of the same "Balance available" figure the Account Detail screen shows — were found and fixed 2026-09-01/02, both verified on-device (versionCode 10). Widget-picker preview image fixed and shipped 2026-09-09 (versionCode 14). **Rebuilt 2026-09-10 as a single-account zooming card, which resolved both deferred resize bugs** — it now shows one account at a time (icon, name, type, balance with the `≈` base-currency equivalent, and this month's Income/Expense/Transfers), tapping the account name flips the widget in place into a picker list, and resizing scales the whole card rather than reflowing it. See §5.11's body for why the earlier fixed-height attempts couldn't reach "no empty space". **Widget 2 (Portfolio Rings & Allocation) — ❌ Dropped 2026-09-09** — its successor, §5.20's Widget C (Net Worth & Financial Composition), was never started and the user has now decided not to build it. |
+| §5.11 | Home Screen Widget | ✅ Built & Verified | Two separate selectable widgets, Android-only, matching the iOS-deferred decision. **Widget 1 (Accounts & Quick Add) built & verified 2026-08-29** — rewritten natively as Kotlin + Jetpack Glance (`modules/widget-bridge/`), replacing an earlier `react-native-android-widget` JS-library implementation entirely (that library turned out to be a classic bitmap-swap `AppWidgetProvider`, not real Glance). Selected accounts' balances + Income/Expense/Transfer quick-add pills, matching the app's real dark palette and semantic success/danger/transfer colors. A refresh-timing bug (shipped as versionCode 9) and a balance-cutoff bug — the widget showed a "now"-only balance instead of the same "Balance available" figure the Account Detail screen shows — were found and fixed 2026-09-01/02, both verified on-device (versionCode 10). Widget-picker preview image fixed and shipped 2026-09-09 (versionCode 14). **Rebuilt 2026-09-10 as a single-account zooming card, which resolved both deferred resize bugs** — it now shows one account at a time (icon, name, type, balance with the `≈` base-currency equivalent, and this month's Income/Expense/Transfers), tapping the account name flips the widget in place into a picker list, and resizing scales the whole card rather than reflowing it. See §5.11's body for why the earlier fixed-height attempts couldn't reach "no empty space". **Widget 2 (Portfolio Rings & Allocation) — ❌ Dropped 2026-09-09** — its successor, §5.20's Widget C (Net Worth & Financial Composition), was never started and the user has now decided not to build it. |
 | §5.12 | Visual Design System (superseded) | ✅ Built & Verified | The dark-first token theme / monospace-tabular / gauge-over-pie system described here shipped and was verified (Phases 1-3, UAT checklist §15). **Superseded 2026-08-28 by §5.18** — the token *values*, glass-card ask from UAT §15 ("a glass effect would be nice"), and the whole visual language were replaced wholesale by the Erebor redesign. Kept here for history; §5.18 is now the authoritative visual-design status. |
 | §5.13 | First-Run Onboarding & Base Currency | ✅ Built & Verified | Onboarding flow + gate, live per-install base currency (not hardcoded INR), searchable ~170-currency picker. UAT checklist §1 confirms every step, the currency-picker search, and base-currency-change recalculation across the whole app — all pass (including the 2026-08-21 SafeAreaView fix for the onboarding-flush-to-top bug). |
 | §5.14 | CSV Export | ✅ Built & Verified | Matches the web app's account/date-filtered CSV export; required a native rebuild for `expo-file-system`/`expo-sharing` — verified on-device 2026-08-12, and re-confirmed working after all the base-currency changes (UAT checklist §12). |
@@ -54,8 +54,8 @@ pushed to a later phase) · ❌ Dropped (cut from scope).
 carried forward unchanged from the last audit — none of these have
 been re-tested since, they're just re-confirmed as still open):
 Safe-to-spend/day and the debt-payoff-projection line (§5.1) never got
-an explicit on-device check; the over-budget banner (§5.8) only got a
-partial re-check, and it's still unclear whether the user's original
+an explicit on-device check; the over-budget banner (§5.8, now the
+Dashboard's "over budget" attention line) only got a partial re-check, and it's still unclear whether the user's original
 "categories are not shown at all" report was fully explained by the
 icon-slug-as-text bug or might be a second, separate bug in the
 `overBudgetCategories` filter itself; offline currency-conversion
@@ -67,10 +67,7 @@ verification pass now that the app is stable and shipping regularly**,
 rather than staying open indefinitely. See `backlog.md`'s UAT
 checklist for the exact unchecked items.
 
-**Also still open, not a UAT gap:** Home Screen Widget 2 (Portfolio
-Rings & Allocation, §5.11) was never started; In-App Info/Tips (§5.15)
-remains explicitly deferred by the user; iOS (§2) has no work started
-at all.
+**Also still open, not a UAT gap:** iOS (§2) has no work started.
 
 ## 1. What this app is
 
@@ -745,7 +742,7 @@ now stale and kept only for history.
   `MaterialCommunityIcons` `chevron-left`/`chevron-right` at 28px,
   consistent with every other icon in the app.
 
-### 5.11 Mobile Home Screen Widget 🚧 In Progress
+### 5.11 Mobile Home Screen Widget ✅ Built & Verified
 
 **Accounts widget rebuilt 2026-09-10 as a single-account zooming card.**
 It shows one account at a time in the shape of a row from the Accounts
@@ -796,9 +793,9 @@ that guide is now partially superseded by the native rewrite below.
    of selected accounts' current balances, plus Income/Expense/Transfer
    quick-add pill buttons that deep-link into the existing transaction
    form pre-filled with the right type.
-2. **Portfolio Rings & Allocation** 📋 Planned, not started — a
-   miniature version of the Dashboard's net worth gauge + asset
-   allocation donut.
+2. **Portfolio Rings & Allocation** ❌ Dropped 2026-09-09 — would have
+   been a miniature net worth gauge + asset allocation donut. Its
+   successor, §5.20's Widget C, was dropped the same day.
 
 Both are **Android-only for now**, matching the iOS-deferred decision (§2).
 
@@ -986,9 +983,8 @@ backup, and confirmed the widget balance for HDFC Salary now matches
 Balance available. Shipped as versionCode 10 (release name
 `Erebor_WM10(1.0.0)`).
 
-Widget 2 (Portfolio Rings & Allocation) is deferred — out of scope for
-this pass, follows the same native Glance pattern later as a second
-`GlanceAppWidget` in the same module.
+Widget 2 (Portfolio Rings & Allocation) was later dropped (2026-09-09,
+see above).
 
 ### 5.13 First-Run Onboarding & Base Currency ✅ Built & Verified
 - **Decided 2026-08-12.** The real web app hardcodes `INR` as the base
@@ -1930,7 +1926,7 @@ add-on — see section 3.
 
 ## 8. Build Progress
 
-_Last updated: 2026-08-13. Maintained per CLAUDE.md's Idea Backlog
+_Last updated: 2026-11-29. Maintained per CLAUDE.md's Idea Backlog
 Protocol. **The Status Dashboard at the top of this file is the
 authoritative, currently-accurate per-feature status** — check that
 first. This section is a short narrative history; day-to-day
@@ -1946,8 +1942,7 @@ logic+design parity was much bigger than originally scoped, so the plan
 was redone as 13 phases (see `C:\Users\jsphe\.claude\plans\idempotent-kindling-quilt.md`
 for the full phase-by-phase plan). Phases 1-12 are code-complete;
 several have cleared on-device verification (marked ✅ in the Status
-Dashboard). **Phase 13 (this final audit) is in progress as of
-2026-08-13.**
+Dashboard). Phase 13 (final audit) finished 2026-08-28.
 
 ### Tech stack in use
 
@@ -1974,43 +1969,15 @@ attempted again.
 
 ### Next priorities
 
-**Phase 13 (final feature audit) is done as of 2026-08-28** —
-spec.md/backlog.md sync sweep complete, every UAT checklist section
-worked through and the Status Dashboard now reflects ✅ Built &
-Verified for every v1 feature except §5.15 (In-App Info/Tips,
-intentionally deferred) and §5.11 (Home Screen Widget, scope expanded
-to two widgets and 📋 Planned — see `homescreen-widget-guide.md`, not
-started yet), plus a small named list of never-independently-confirmed
-edges (see the Status Dashboard's "Remaining known gaps" note). §3 Dropbox Backup joined the
-✅ list 2026-08-28 once connect, backup, and restore were all confirmed
-on-device. The
-"full on-device pass in both themes" item is moot — §5.18's redesign
-made the app dark-only, there's no second theme to compare against
-anymore.
-
-**The design refresh (§5.18) also shipped and merged to `master`
-2026-08-28**, on top of the feature-complete app.
-
-With features, visual design, the V2 redesign, and R8 all done and
-shipped (2026-09-05), what's left before production access unlocks is
-almost entirely **§9 (Play Store Launch Readiness)** — not app code:
-
-1. ~~Add a README.md~~ — done.
-2. ~~Publish ≥3 updates during the 14-day window~~ — done 2026-09-05
-   (versionCode 9, 12, 13).
-3. Work through the rest of §9 top to bottom: ~~store listing assets
-   (icon, screenshots, feature graphic)~~ — done 2026-08-28, ~~a hosted
-   privacy policy~~ — done. Still open: the Data Safety form, Content
-   Rating/Target Audience declarations, confirming actual tester
-   opt-in count and elapsed days on the closed-testing track, and then
-   the production-access application itself (§9 step 9).
-4. Monetization is **closed** (2026-10-02): the app is published free
-   and stays free — no price, no IAP, no payments profile, no Merchant
-   KYC. See §9 Monetization.
+Nothing is planned. The app has been live on Google Play since
+2026-10-02 (currently 5.0.4, versionCode 32). New work comes from the
+backlog Inbox and the Obsidian usage-observations note. The only open
+verification items are under the Status Dashboard's "Remaining known
+gaps".
 
 ## 9. Play Store Launch Readiness
 
-_Last updated: 2026-09-05 (R8 shipped, closed-testing update 3 of 3 done — see below). Tracked separately from the Status Dashboard
+_Last updated: 2026-11-29. Tracked separately from the Status Dashboard
 above since these are Play Console/submission requirements, not app
 features — reviewed against Google's Play Store requirements
 2026-08-12, code re-reviewed end-to-end 2026-08-29. Re-check the
@@ -2129,23 +2096,9 @@ analytics, IAP)._
       Commitments/Categories/Profile) and is what's still actually
       live in the app** — don't swap the Play Console listing to the
       V2 set below until §5.19 merges to `master` and ships.
-- [ ] **Screenshots (V2 UI) — built 2026-09-04, merged to `master` via
-      GitHub PR alongside a new `DESIGN.md` (V2 design system/UX
-      contract), but still not uploaded to the Play Console listing
-      itself** — that's a manual Play Console step, no code dependency.
-      5 phone screenshots at
-      `project-docs/store/assets/screenshots-v2/` (1080×2340, RGB, no
-      alpha), covering the Erebor V2 4-tab nav (Onboarding, Dashboard,
-      Analytics, Transactions, Accounts), built from real screens on
-      dummy account/transaction data supplied by the user. Composited
-      (device frame + brand gradient glow background + one-line
-      marketing caption per screen, real screenshot content
-      unaltered) with a local HTML + headless-Chromium render
-      pipeline instead of the separate Claude Design chat step
-      `store-assets-guide.md` describes — same visual spec, done
-      in-session. **Supersedes the V1 set once §5.19 ships**; until
-      then it's a ready-to-go asset sitting ahead of the release, not
-      the live listing.
+- [x] ~~**Screenshots (V2 UI), built 2026-09-04**~~ — superseded by the
+      V4 set in `project-docs/store/assets/screenshots-v4/`, uploaded to
+      the Play listing 2026-10-08.
 - [x] Title (≤30 chars) / short description (≤80 chars) / full
       description (≤4,000 chars) — **drafted 2026-08-28**, see
       `store-listing.md`. Product name decided 2026-08-28: **Erebor
@@ -2153,10 +2106,10 @@ analytics, IAP)._
       `slug`/`scheme`/Android package/iOS bundle identifier stay as
       the original technical project name (internal identifiers, not
       user-facing).
-- [ ] Content Rating questionnaire — not started (Play Console step,
-      no code dependency).
-- [ ] Target Audience declaration — not started (Play Console step,
-      no code dependency).
+- [x] Content Rating questionnaire — completed in Play Console before
+      production release (2026-10-02).
+- [x] Target Audience declaration — completed in Play Console before
+      production release (2026-10-02).
 
 ### Privacy & data
 - [x] **Privacy policy hosted at a public URL — live 2026-08-28:**
@@ -2173,15 +2126,9 @@ analytics, IAP)._
       links to the hosted policy above and shows the app version
       (`app/(tabs)/profile.tsx`), so the policy isn't reachable only
       from the Play Store listing page.
-- [ ] **Data Safety form.** Was narrow (Frankfurter currency API only,
-      no personal data) — **now that Dropbox backup (§3) is
-      code-complete, this form needs to account for it before
-      submission**: declare the OAuth data collected (Dropbox account
-      email), that backup files are user-controlled data in transit to
-      a third party (Dropbox) the user explicitly connects, and that
-      none of it is retained by this app's developer. Not yet filled
-      out in Play Console (no code dependency, but blocked on the
-      Developer account existing first).
+- [x] **Data Safety form** — submitted in Play Console before production
+      release (2026-10-02). Re-check it whenever a feature adds network or
+      third-party data flows.
 
 ### Monetization
 - [x] **Final, 2026-10-02: the app is free, permanently.** Erebor
@@ -2275,16 +2222,9 @@ Recorded here so they aren't re-litigated at every release:
       2.0.0, update 2), versionCode 13 (R8/ProGuard, 2.0.1, update 3) —
       all real, user-visible changes with honest release notes, not
       padding. See `closed-testing-guide.md` §8 for the full record.
-- [ ] **Closed testing (12 opted-in testers, 14 continuous days) —
-      update-count requirement now satisfied; tester-count/day-count
-      still needs confirming in Play Console.** Mandatory for personal
-      developer accounts created after Nov 2023. **Started 2026-08-28**
-      — see `closed-testing-guide.md` for the full walkthrough. First
-      production AAB built 2026-08-28 (versionCode 2); superseded by
-      versionCode 3, then 9, 12, and now 13 as fixes and updates
-      shipped. Next real gate is confirming actual tester opt-ins and
-      elapsed days, then the production-access application (§9 step 9
-      below).
+- [x] **Closed testing** — completed (8 updates, 2026-08-28 →
+      2026-09-15); production access applied 2026-09-16, approved
+      2026-09-18; live 2026-10-02. See `closed-testing-guide.md`.
 
 ---
 *Once this file reflects what you want, the next step is setting up a
