@@ -18,8 +18,9 @@ describe("parseDashboardLayout", () => {
   it("keeps a saved order and hidden set", () => {
     const raw = JSON.stringify({ order: ["netWorth", "attention", "month", "funds"], hidden: ["funds"] });
     expect(parseDashboardLayout(raw)).toEqual({
-      order: ["netWorth", "attention", "month", "funds", "safeToSpend"],
+      order: ["netWorth", "spendable", "creditCards", "safeToSpend", "attention", "month", "funds", "quickLinks"],
       hidden: ["funds"],
+      hiddenTiles: [],
     });
   });
 
@@ -30,10 +31,19 @@ describe("parseDashboardLayout", () => {
     expect(layout.hidden).toEqual(["month"]);
   });
 
-  it("drops unknown ids and appends cards missing from a saved order", () => {
+  it("drops unknown ids and inserts missing cards after their default predecessor", () => {
     const raw = JSON.stringify({ order: ["netWorth", "retired", "attention"], hidden: ["retired"] });
     const layout = parseDashboardLayout(raw);
-    expect(layout.order).toEqual(["netWorth", "attention", "safeToSpend", "month", "funds"]);
+    expect(layout.order).toEqual([
+      "netWorth",
+      "spendable",
+      "creditCards",
+      "safeToSpend",
+      "month",
+      "funds",
+      "attention",
+      "quickLinks",
+    ]);
     expect(layout.hidden).toEqual([]);
     expect(new Set(layout.order).size).toBe(CARD_IDS.length);
   });
@@ -46,13 +56,30 @@ describe("parseDashboardLayout", () => {
       shortcuts: ["/fund", "/tag"],
     });
     expect(parseDashboardLayout(raw)).toEqual({
-      order: ["netWorth", "attention", "month", "funds", "safeToSpend"],
+      order: ["netWorth", "spendable", "creditCards", "safeToSpend", "attention", "month", "funds", "quickLinks"],
       hidden: ["funds"],
+      hiddenTiles: [],
     });
   });
 
+  // A layout saved by 5.0/5.1 (all five V4 cards, user-reordered): the two
+  // balance cards land under Net worth and Shortcuts goes last.
+  it("places the 5.2.0 sections in a 5.1 layout without disturbing its order", () => {
+    const raw = JSON.stringify({ order: ["netWorth", "month", "attention", "safeToSpend", "funds"], hidden: ["month"] });
+    expect(parseDashboardLayout(raw)).toEqual({
+      order: ["netWorth", "spendable", "creditCards", "month", "attention", "safeToSpend", "funds", "quickLinks"],
+      hidden: ["month"],
+      hiddenTiles: [],
+    });
+  });
+
+  it("keeps known hidden tiles and drops unknown ones", () => {
+    const raw = JSON.stringify({ order: [], hidden: [], hiddenTiles: ["tags", "nope", "tags", "backup"] });
+    expect(parseDashboardLayout(raw).hiddenTiles).toEqual(["tags", "backup"]);
+  });
+
   it("round-trips through serialize", () => {
-    const layout = sanitizeDashboardLayout({ order: ["netWorth", "funds"], hidden: ["attention"] });
+    const layout = sanitizeDashboardLayout({ order: ["netWorth", "funds"], hidden: ["attention"], hiddenTiles: ["calendar"] });
     expect(parseDashboardLayout(serializeDashboardLayout(layout))).toEqual(layout);
   });
 
@@ -60,5 +87,6 @@ describe("parseDashboardLayout", () => {
     expect(isDefaultLayout(DEFAULT_LAYOUT)).toBe(true);
     expect(isDefaultLayout(parseDashboardLayout(serializeDashboardLayout(DEFAULT_LAYOUT)))).toBe(true);
     expect(isDefaultLayout(sanitizeDashboardLayout({ ...DEFAULT_LAYOUT, hidden: ["funds"] }))).toBe(false);
+    expect(isDefaultLayout(sanitizeDashboardLayout({ ...DEFAULT_LAYOUT, hiddenTiles: ["tags"] }))).toBe(false);
   });
 });

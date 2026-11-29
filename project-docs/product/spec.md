@@ -49,6 +49,7 @@ pushed to a later phase) · ❌ Dropped (cut from scope).
 | §5.25 | Safe to Spend + 4.3.0 usage fixes | ✅ Built & Verified | **Built 2026-11-12 as 4.3.0, vc27 (Internal testing only); shipped to Production inside 5.0.0 (§5.26).** Widget follow-ups (customise, picker preview, logo, + button) logged in the Obsidian usage note. From the Obsidian usage observations: (1) Safe to Spend — per-account `safe_to_spend_enabled` (migration `0019`, null = savings/wallet by default), Dashboard card `safeToSpend`, and a new Glance widget (`SafeToSpendGlanceWidget.kt`) sharing the rule in `services/safeToSpend.ts`; (2) Budget Mode card shows the cap remaining and labels it a limit, not the balance (§5.5); (3) Commitments lists a pending occurrence whose rule was closed by a later "this and all future" split (`commitmentEntries`, §5.16); (4) net worth privacy toggle removed (§5.19). App changes verified on the Pixel_10 emulator; widget verified on the Pixel. |
 | §5.26 | 5.0.0 — refunds, statements, FY, AMOLED, widget polish | ✅ Built & Verified | **Promoted to Production 2026-11-12 after the owner verified it on the Pixel from Internal testing (widget included).** Built 2026-11-12 as vc28 (EAS `ab104621`), replaces 4.3.0 (vc27, Internal testing only).** (1) Refunds: an expense with a negative amount (Refund toggle on Expense; never recurring), so every expense sum, budget, balance and the Kotlin widget SQL nets it unchanged; (2) PDF statement via `expo-print` (`services/pdfReport.ts`, shares the CSV's `loadExportRows`); (3) `settings.fyStartMonth` + Financial Year screen, Analytics This FY / Last FY shortcuts, `categories.budgetPeriod` month/year budgets (migration `0020`); (4) Black (AMOLED) theme; (5) Safe to Spend widget: logo, "+" opens a new expense, picker preview (`previewLayout`), long-press Customise (opacity per widget + the shared per-account toggle, written natively). Verified on the Pixel_10 emulator; widget changes verified on the Pixel. Code-reviewed (sonnet); all 6 findings fixed. |
 | §5.27 | Balance reconciliation | ✅ Built & Verified | **Built 2026-11-29 as 5.1.0 (vc33); verified on the Pixel_10 emulator; released to Internal testing 2026-11-29.** Type an account's real balance (a card's amount owed) for today or a past day; the gap becomes an Adjusting income/expense. One account or all at once; full history with edited/deleted/changed-since flags; optional monthly reminder. Migration `0021`. See §5.27. |
+| §5.28 | Dashboard totals, shortcuts and two widgets | 🚧 In Progress | **Built 2026-11-29 as 5.2.0; verified on the Pixel_10 emulator (upgrade from 0018 data, totals hand-checked, both widgets placed, customised and resized); awaiting Internal testing on the Pixel.** Spendable balance (accounts you tick, month-end, total + rows), Credit cards (owed, limit, available, usage), Shortcuts tiles back on the Dashboard, and two widgets (Spendable balance, Credit cards). Migration `0022`. Native change, so Internal testing first. See §5.28. |
 | §5.2a | New Transaction Quick-Entry Redesign | ✅ Built & Verified | **Live in Production 2026-11-03 as 4.2.0, versionCode 26.** Resumed 2026-11-02 from a handoff delivered 2026-10-28. Implemented and verified on-device the same day (Nothing Phone 1, over Metro/USB). `tsc`/`lint`/`jest` (155/155) clean. See §5.2a body below for what was confirmed on-device and the remaining known gaps. No schema change. |
 
 **Remaining known gaps** (everything else above is fully verified,
@@ -1951,6 +1952,86 @@ the bank's — a missed entry, a fee, interest. Reconciling corrects it.
   `__tests__/reconciliation.test.ts`), `db/actions/reconciliations.ts`,
   `db/queries/reconciliations.ts`, `app/reconcile/index.tsx`,
   `app/reconcile/history/[id].tsx`, `services/notifications.ts`.
+
+### 5.28 Dashboard totals, shortcuts and two widgets 🚧 In Progress
+
+**Requested 2026-11-29** (Obsidian usage observations; requirements
+settled by questionnaire the same day).
+
+- **Spendable balance** (Dashboard section `spendable`). The month-end
+  balances (`useMonthPosition`'s `accountBalanceAsOf`, the account screens'
+  figure) of the accounts that count, added up in base currency.
+  Savings, wallet, deposit and investment accounts can be ticked;
+  savings and wallet count by default; credit cards never count.
+  `accounts.spendable_enabled` (migration `0022`, null = default by type)
+  is set from "Choose accounts" on the card (a sheet; each switch writes
+  at once) or the widget's Customise screen. Negative balances reduce the
+  total. A foreign currency with no cached rate adds nothing and is
+  flagged. Funds are ignored. Tap the total to list the accounts.
+  Separate from Safe to Spend, which is unchanged.
+- **Credit cards** (section `creditCards`). Every credit card account:
+  total owed as the headline (a card in credit owes 0, as in Net worth's
+  debt), then available of limit, a usage bar and %. Usage is owed on
+  cards that have a limit over those limits, so it can pass 100% (the
+  bar turns red); available is floored at 0 per card and an over-limit
+  card says so. A card with no limit counts in owed only. Tap for the
+  cards. Short message when there are none.
+- **Shortcuts** (section `quickLinks`) bring back the tiles 4.0.0 removed
+  (§5.24): Funds, Commitments, Categories, Tags, Reconcile, Calendar, Net
+  worth, Export & Statements, Backup (opens Settings), all on by default.
+  Customise Dashboard switches each tile (`hiddenTiles` in the saved
+  layout, so tiles added later start visible); with every tile off the
+  section is hidden. New ids and key, so pre-V4 `shortcuts` data stays
+  ignored.
+- **Layout.** Default order: Net worth, Spendable, Credit cards, Safe to
+  Spend, This month, Funds, Needs attention, Shortcuts. A saved layout
+  missing a section gets it inserted after its default predecessor, and
+  Shortcuts last, so a 5.1 layout gains the two balance cards under Net
+  worth without its own order changing.
+- **Widgets** "Erebor Spendable balance" and "Erebor Credit cards":
+  total, with a row per account when the widget is tall enough; tap opens
+  the app, "+" opens a new expense, long-press → Customise sets opacity
+  (Spendable also ticks accounts, writing the same column as the card).
+  The Customise screen is now one shared `AccountTicksConfigActivity`
+  with three subclasses (Safe to Spend's behaviour unchanged). Native
+  readers in `WidgetSqliteReader.kt` mirror `services/dashboardTotals.ts`
+  and return null (widget says "Open Erebor to load") until the app has
+  run migration `0022`. All three balance widgets refresh on the same
+  writes.
+- **Widget sizing** (the lesson from §5.11: fixed heights clip one way and
+  leave a void the other, and a weighted/scrolling list cut its last row in
+  half at the default 3x2). Laid out from `LocalSize` with `SizeMode.Exact`:
+  under 130dp tall, header + figure only; otherwise + caption, then as many
+  **whole** fixed-height rows as the remaining height holds, with "+N more"
+  for the rest (plain `Column`, max 8 slots, under Glance's 10-child cap).
+  Under 200dp wide: short title ("Spendable", "Cards owed") and a 22sp
+  figure. An over-limit card's name carries "over limit" (on the amount it
+  squeezed the name out) and its amount is red.
+- **Picker previews** are `android:previewLayout` RemoteViews mocks, like
+  Safe to Spend's. RemoteViews refuse `Space`/`View`: one `<Space>` turned
+  both tiles into a grey "Couldn't add widget" box on the emulator, so the
+  previews use margins only.
+- **Verified 2026-11-29 on the Pixel_10 emulator** over fictional data at
+  migration 0018, so 0019–0022 ran on populated tables: a saved 5.1-style
+  layout gained the two cards under Net worth with its order kept and
+  Shortcuts last; Spendable ₹1,32,040 and cards owed ₹1,00,290.64,
+  available ₹7,22,886.75 of ₹8,13,177.40, 12% hand-checked (in-credit card
+  0, over-limit card flagged and floored, USD card converted); Choose
+  accounts toggled the FD in and out live; Safe to Spend unchanged; all nine
+  tiles render. Widget picker shows both previews; both widgets placed,
+  refreshed after in-app writes, Spendable Customise ticked the FD and set
+  66% opacity; resized short, narrow, tall and default with no clipped
+  rows; "+" opens New Transaction. Code review: approve, notes taken
+  (switch snap-back, empty-Shortcuts note, over-limit text on the widget).
+  Test review: go for Internal testing, no must-add tests.
+- **Unchanged:** `services/balance.ts`, Net worth, Safe to Spend, the
+  Accounts and Quick Add widgets, backup/restore.
+- Code: `services/dashboardTotals.ts` (tests in
+  `__tests__/dashboardTotals.test.ts`), `components/DashboardTotals.tsx`,
+  `constants/dashboardCards.ts` (tests in `__tests__/dashboardLayout.test.ts`),
+  `app/(tabs)/index.tsx`, `app/settings/dashboard.tsx`,
+  `modules/widget-bridge/android/.../TotalsGlanceWidgets.kt`,
+  `WidgetCustomiseActivities.kt`.
 
 ## 6. Explicitly out of scope for v1
 

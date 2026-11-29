@@ -463,14 +463,15 @@ fun getSafeToSpendForWidget(context: Context): SafeToSpendData? {
   }
 }
 
-data class SafeToSpendOption(val id: Long, val name: String, val type: String, val counts: Boolean)
+// One tickable account on a widget's Customise screen.
+data class AccountTickOption(val id: Long, val name: String, val type: String, val counts: Boolean)
 
 // Every account with its resolved "counts toward Safe to Spend" state, for
 // the widget's Customise screen. Same rule as getSafeToSpendForWidget.
-fun getSafeToSpendOptions(context: Context): List<SafeToSpendOption> {
+fun getSafeToSpendOptions(context: Context): List<AccountTickOption> {
   val db = openReadOnlyDb(context) ?: return emptyList()
   try {
-    val result = mutableListOf<SafeToSpendOption>()
+    val result = mutableListOf<AccountTickOption>()
     db.rawQuery(
       "SELECT id, name, type, safe_to_spend_enabled FROM accounts ORDER BY sort_order ASC, id ASC",
       null,
@@ -478,7 +479,7 @@ fun getSafeToSpendOptions(context: Context): List<SafeToSpendOption> {
       while (c.moveToNext()) {
         val type = c.getString(2)
         val counts = if (c.isNull(3)) type == "savings" || type == "wallet" else c.getInt(3) != 0
-        result += SafeToSpendOption(c.getLong(0), c.getString(1), type, counts)
+        result += AccountTickOption(c.getLong(0), c.getString(1), type, counts)
       }
     }
     return result
@@ -505,6 +506,175 @@ fun setSafeToSpendFlags(context: Context, changes: Map<Long, Boolean>) {
           "UPDATE accounts SET safe_to_spend_enabled = ? WHERE id = ?",
           arrayOf<Any>(if (counts) 1 else 0, id),
         )
+      }
+      db.setTransactionSuccessful()
+    } finally {
+      db.endTransaction()
+    }
+  } finally {
+    db.close()
+  }
+}
+
+// ---- Spendable balance and Credit cards widgets (spec.md §5.28) ----
+// Mirror services/dashboardTotals.ts: month-end balances (the same cutoff as
+// every other widget and the account screens), per-account figures in the
+// account's currency, totals in base with cache-only conversion. A foreign
+// account with no cached rate adds nothing to a total and is flagged.
+
+data class TotalsRow(
+  val id: Long,
+  val name: String,
+  val colorHex: String,
+  val currency: String,
+  // Spendable: the balance. Credit cards: the amount owed (0 when in credit).
+  val amountMinor: Long,
+  val limitMinor: Long?,
+)
+
+data class SpendableData(
+  val rows: List<TotalsRow>,
+  val baseCurrency: String,
+  val totalBaseMinor: Long,
+  val hasUnconverted: Boolean,
+)
+
+data class CreditCardsData(
+  val rows: List<TotalsRow>,
+  val baseCurrency: String,
+  val owedBaseMinor: Long,
+  val limitBaseMinor: Long,
+  val availableBaseMinor: Long,
+  // Owed on cards with a limit over those limits; null with no limits.
+  val usagePercent: Int?,
+  val hasUnconverted: Boolean,
+)
+
+private val SPENDABLE_TYPES = setOf("savings", "wallet", "deposit", "investment")
+
+private fun countsAsSpendable(type: String, flag: Int?): Boolean =
+  type in SPENDABLE_TYPES && (flag?.let { it != 0 } ?: (type == "savings" || type == "wallet"))
+
+// Same currency passes through; otherwise the cached rate, or null.
+private fun toBaseMinor(db: SQLiteDatabase, amountMinor: Long, currency: String, baseCurrency: String): Long? =
+  if (currency.equals(baseCurrency, ignoreCase = true)) amountMinor
+  else getBaseEquivalentMinor(db, amountMinor, currency, baseCurrency)
+
+// Null when the DB can't be read, including the window right after an app
+// update where the widget refreshes before the app has run migration 0022
+// (spendable_enabled).
+fun getSpendableForWidget(context: Context): SpendableData? {
+  val db = openReadOnlyDb(context) ?: return null
+  try {
+    val cutoff = startOfNextMonthEpochSeconds()
+    val baseCurrency = getBaseCurrency(db)
+    val rows = mutableListOf<TotalsRow>()
+    var total = 0L
+    var unconverted = false
+    db.rawQuery(
+      "SELECT id, name, type, color, currency, spendable_enabled FROM accounts ORDER BY sort_order ASC, id ASC",
+      null,
+    ).use { c ->
+      while (c.moveToNext()) {
+        if (!countsAsSpendable(c.getString(2), if (c.isNull(5)) null else c.getInt(5))) continue
+        val id = c.getLong(0)
+        val currency = c.getString(4)
+        val balance = getAccountBalanceMinor(db, id, cutoff)
+        rows += TotalsRow(id, c.getString(1), c.getString(3), currency, balance, null)
+        val converted = toBaseMinor(db, balance, currency, baseCurrency)
+        if (converted == null) unconverted = true else total += converted
+      }
+    }
+    return SpendableData(rows, baseCurrency, total, unconverted)
+  } catch (error: Exception) {
+    Log.w("WidgetBridge", "Could not load spendable balance", error)
+    return null
+  } finally {
+    db.close()
+  }
+}
+
+fun getCreditCardsForWidget(context: Context): CreditCardsData? {
+  val db = openReadOnlyDb(context) ?: return null
+  try {
+    val cutoff = startOfNextMonthEpochSeconds()
+    val baseCurrency = getBaseCurrency(db)
+    val rows = mutableListOf<TotalsRow>()
+    var owed = 0L
+    var limit = 0L
+    var available = 0L
+    var owedOnLimited = 0L
+    var unconverted = false
+    db.rawQuery(
+      """
+      SELECT id, name, color, currency, credit_limit_minor FROM accounts
+      WHERE type = 'credit_card' ORDER BY sort_order ASC, id ASC
+      """.trimIndent(),
+      null,
+    ).use { c ->
+      while (c.moveToNext()) {
+        val id = c.getLong(0)
+        val currency = c.getString(3)
+        val cardLimit = if (c.isNull(4)) null else c.getLong(4)
+        val cardOwed = maxOf(0L, -getAccountBalanceMinor(db, id, cutoff))
+        rows += TotalsRow(id, c.getString(1), c.getString(2), currency, cardOwed, cardLimit)
+        val owedBase = toBaseMinor(db, cardOwed, currency, baseCurrency)
+        if (owedBase == null) {
+          unconverted = true
+          continue
+        }
+        owed += owedBase
+        if (cardLimit != null) {
+          limit += toBaseMinor(db, cardLimit, currency, baseCurrency) ?: 0L
+          available += toBaseMinor(db, maxOf(0L, cardLimit - cardOwed), currency, baseCurrency) ?: 0L
+          owedOnLimited += owedBase
+        }
+      }
+    }
+    val usage = if (limit > 0) Math.round(owedOnLimited.toDouble() / limit * 100).toInt() else null
+    return CreditCardsData(rows, baseCurrency, owed, limit, available, usage, unconverted)
+  } catch (error: Exception) {
+    Log.w("WidgetBridge", "Could not load credit cards", error)
+    return null
+  } finally {
+    db.close()
+  }
+}
+
+// Accounts that can be ticked for Spendable balance (no credit cards).
+fun getSpendableOptions(context: Context): List<AccountTickOption> {
+  val db = openReadOnlyDb(context) ?: return emptyList()
+  try {
+    val result = mutableListOf<AccountTickOption>()
+    db.rawQuery(
+      "SELECT id, name, type, spendable_enabled FROM accounts ORDER BY sort_order ASC, id ASC",
+      null,
+    ).use { c ->
+      while (c.moveToNext()) {
+        val type = c.getString(2)
+        if (type !in SPENDABLE_TYPES) continue
+        result += AccountTickOption(c.getLong(0), c.getString(1), type, countsAsSpendable(type, if (c.isNull(3)) null else c.getInt(3)))
+      }
+    }
+    return result
+  } catch (error: Exception) {
+    Log.w("WidgetBridge", "Could not load spendable options", error)
+    return emptyList()
+  } finally {
+    db.close()
+  }
+}
+
+// accounts.spendable_enabled — the same setting as the Dashboard card's
+// "Choose accounts", written the same way setSafeToSpendFlags writes its own.
+fun setSpendableFlags(context: Context, changes: Map<Long, Boolean>) {
+  if (changes.isEmpty()) return
+  val db = openReadWriteDb(context)
+  try {
+    db.beginTransaction()
+    try {
+      changes.forEach { (id, counts) ->
+        db.execSQL("UPDATE accounts SET spendable_enabled = ? WHERE id = ?", arrayOf<Any>(if (counts) 1 else 0, id))
       }
       db.setTransactionSuccessful()
     } finally {

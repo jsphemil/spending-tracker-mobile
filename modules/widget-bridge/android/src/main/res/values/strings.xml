@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="safe_to_spend_widget_description">What you can spend today, per account and combined</string>
+  <string name="spendable_widget_description">The total of the accounts you choose, at the end of the month</string>
+  <string name="credit_cards_widget_description">What your credit cards owe, with available credit</string>
 </resources>

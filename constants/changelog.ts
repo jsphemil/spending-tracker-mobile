@@ -16,6 +16,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "5.2.0",
+    date: "2026-11-29",
+    title: "Spendable balance, credit cards and shortcuts",
+    highlights: [
+      "New on the Dashboard: Spendable balance, the month-end total of the accounts you choose. Tap Choose accounts to pick them, and tap the total to see each account.",
+      "New on the Dashboard: Credit cards, with what you owe across all cards, your total limit, available credit and how much of it you're using.",
+      "Shortcuts are back: tiles for Funds, Commitments, Categories, Tags, Reconcile, Calendar, Net worth, Export and Backup. Choose them, hide them or move them in Settings → Customise Dashboard.",
+      "Two new home-screen widgets: Spendable balance and Credit cards. Long-press → Customise to set the background, and for Spendable, the accounts.",
+    ],
+  },
+  {
     version: "5.1.0",
     date: "2026-11-29",
     title: "Reconcile your balances",

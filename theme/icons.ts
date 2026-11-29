@@ -17,6 +17,7 @@ import {
   Car,
   Check,
   CheckCircle2,
+  CloudUpload,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -217,6 +218,7 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   "layout-grid": LayoutGrid,
   "layout-list": LayoutList,
   recycle: Recycle,
+  "cloud-upload": CloudUpload,
 };
 
 export function resolveIcon(name: string): LucideIcon {

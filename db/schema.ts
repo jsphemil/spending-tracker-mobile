@@ -59,6 +59,10 @@ export const accounts = sqliteTable("accounts", {
   // null = default by type (savings/wallet yes, others no) — see
   // services/safeToSpend.ts; a boolean is the user's explicit choice.
   safeToSpendEnabled: integer("safe_to_spend_enabled", { mode: "boolean" }),
+  // Counts toward the Dashboard's Spendable balance (+ widget). null =
+  // default by type (savings/wallet yes, deposit/investment no); credit
+  // cards never count — see services/dashboardTotals.ts.
+  spendableEnabled: integer("spendable_enabled", { mode: "boolean" }),
   budgetMonthlyMinor: integer("budget_monthly_minor"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp" })

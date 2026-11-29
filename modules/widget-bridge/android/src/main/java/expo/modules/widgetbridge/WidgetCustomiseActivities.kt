@@ -2,6 +2,7 @@ package expo.modules.widgetbridge
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
@@ -44,6 +45,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
@@ -60,13 +63,21 @@ private val CfgFgMuted = Color(0xFFA9A9AC)
 private val CfgAccent = Color(0xFF5C8DFF)
 private val CfgAccentFill = Color(0xFF0D51FB)
 
-// Customise screen for the Safe to Spend widget, opened from the launcher's
-// long-press "Customise" (configuration_optional: placing the widget skips
-// it and uses the defaults). Opacity is per widget
-// (Glance state); the account ticks are the app's own per-account "Count
-// toward Safe to Spend" setting, so the Dashboard card and every Safe to
-// Spend widget always agree.
-class SafeToSpendWidgetConfigActivity : ComponentActivity() {
+// The long-press "Customise" screen shared by the Safe to Spend, Spendable
+// balance and Credit cards widgets (configuration_optional: placing a widget
+// skips it and uses the defaults). Opacity is per widget (Glance state). The
+// account ticks, when a widget has them, are the app's own per-account
+// setting, so the Dashboard card and every widget of that kind always agree.
+abstract class AccountTicksConfigActivity : ComponentActivity() {
+  protected abstract val screenTitle: String
+  // Explains the ticks; null for a widget with no account ticks.
+  protected abstract val ticksHint: String?
+  protected abstract val defaultOpacityPct: Int
+  protected abstract val receiverClass: Class<out GlanceAppWidgetReceiver>
+  protected abstract fun newWidget(): GlanceAppWidget
+  protected open fun loadOptions(context: Context): List<AccountTickOption> = emptyList()
+  protected open fun saveFlags(context: Context, changes: Map<Long, Boolean>) {}
+
   private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
   private var saving = false
 
@@ -81,44 +92,45 @@ class SafeToSpendWidgetConfigActivity : ComponentActivity() {
     }
 
     lifecycleScope.launch {
-      val context = this@SafeToSpendWidgetConfigActivity
+      val context = this@AccountTicksConfigActivity
       val opacity = try {
         getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceIdFor(context, appWidgetId))[KEY_OPACITY_PCT]
       } catch (error: Exception) {
-        Log.w("WidgetBridge", "Could not read Safe to Spend widget state", error)
+        Log.w("WidgetBridge", "Could not read $screenTitle state", error)
         null
-      } ?: SAFE_TO_SPEND_DEFAULT_OPACITY_PCT
-      val options = withContext(Dispatchers.IO) { getSafeToSpendOptions(context) }
+      } ?: defaultOpacityPct
+      val hint = ticksHint
+      val options = if (hint == null) emptyList() else withContext(Dispatchers.IO) { loadOptions(context) }
       setContent {
-        SafeToSpendConfigScreen(options, opacity) { counted, opacityPct -> save(options, counted, opacityPct) }
+        AccountTicksConfigScreen(screenTitle, hint, options, opacity) { counted, opacityPct -> save(options, counted, opacityPct) }
       }
     }
   }
 
-  private fun save(options: List<SafeToSpendOption>, counted: Set<Long>, opacityPct: Int) {
+  private fun save(options: List<AccountTickOption>, counted: Set<Long>, opacityPct: Int) {
     if (saving) return
     saving = true
     lifecycleScope.launch {
-      val context = this@SafeToSpendWidgetConfigActivity
+      val context = this@AccountTicksConfigActivity
       val changes = options.filter { (it.id in counted) != it.counts }.associate { it.id to (it.id in counted) }
       try {
-        withContext(Dispatchers.IO) { setSafeToSpendFlags(context, changes) }
+        withContext(Dispatchers.IO) { saveFlags(context, changes) }
       } catch (error: Exception) {
         // e.g. the app holding a long write lock. Nothing was written (one
         // transaction), so say so and let the user try again.
-        Log.w("WidgetBridge", "Could not save Safe to Spend accounts", error)
+        Log.w("WidgetBridge", "Could not save $screenTitle accounts", error)
         Toast.makeText(context, "Couldn't save — please try again", Toast.LENGTH_SHORT).show()
         saving = false
         return@launch
       }
 
-      // Opacity is this widget's own; the account change affects every Safe
-      // to Spend widget, so all of them re-read.
+      // Opacity is this widget's own; an account change affects every widget
+      // of this kind, so all of them re-read.
       updateAppWidgetState(context, glanceIdFor(context, appWidgetId)) { it[KEY_OPACITY_PCT] = opacityPct }
-      boundAppWidgetIds(context, SafeToSpendGlanceWidgetReceiver::class.java).forEach { id ->
+      boundAppWidgetIds(context, receiverClass).forEach { id ->
         val glanceId = glanceIdFor(context, id)
         updateAppWidgetState(context, glanceId) { it.bumpDataVersion() }
-        SafeToSpendGlanceWidget().update(context, glanceId)
+        newWidget().update(context, glanceId)
       }
 
       setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
@@ -127,9 +139,42 @@ class SafeToSpendWidgetConfigActivity : ComponentActivity() {
   }
 }
 
+class SafeToSpendWidgetConfigActivity : AccountTicksConfigActivity() {
+  override val screenTitle = "Safe to Spend widget"
+  override val ticksHint =
+    "Accounts that count toward Safe to Spend. This is the same setting as in the app, so the Dashboard changes too."
+  override val defaultOpacityPct = SAFE_TO_SPEND_DEFAULT_OPACITY_PCT
+  override val receiverClass = SafeToSpendGlanceWidgetReceiver::class.java
+  override fun newWidget(): GlanceAppWidget = SafeToSpendGlanceWidget()
+  override fun loadOptions(context: Context) = getSafeToSpendOptions(context)
+  override fun saveFlags(context: Context, changes: Map<Long, Boolean>) = setSafeToSpendFlags(context, changes)
+}
+
+class SpendableWidgetConfigActivity : AccountTicksConfigActivity() {
+  override val screenTitle = "Spendable balance widget"
+  override val ticksHint =
+    "Accounts added up in Spendable balance. This is the same setting as the Dashboard card's \"Choose accounts\"."
+  override val defaultOpacityPct = TOTALS_DEFAULT_OPACITY_PCT
+  override val receiverClass = SpendableGlanceWidgetReceiver::class.java
+  override fun newWidget(): GlanceAppWidget = SpendableGlanceWidget()
+  override fun loadOptions(context: Context) = getSpendableOptions(context)
+  override fun saveFlags(context: Context, changes: Map<Long, Boolean>) = setSpendableFlags(context, changes)
+}
+
+// Every card is always included, so only opacity.
+class CreditCardsWidgetConfigActivity : AccountTicksConfigActivity() {
+  override val screenTitle = "Credit cards widget"
+  override val ticksHint: String? = null
+  override val defaultOpacityPct = TOTALS_DEFAULT_OPACITY_PCT
+  override val receiverClass = CreditCardsGlanceWidgetReceiver::class.java
+  override fun newWidget(): GlanceAppWidget = CreditCardsGlanceWidget()
+}
+
 @Composable
-private fun SafeToSpendConfigScreen(
-  options: List<SafeToSpendOption>,
+private fun AccountTicksConfigScreen(
+  title: String,
+  hint: String?,
+  options: List<AccountTickOption>,
   initialOpacityPct: Int,
   onSave: (Set<Long>, Int) -> Unit,
 ) {
@@ -140,7 +185,7 @@ private fun SafeToSpendConfigScreen(
 
   Column(modifier = Modifier.fillMaxSize().background(CfgBg).padding(top = 48.dp)) {
     Text(
-      "Safe to Spend widget",
+      title,
       color = CfgFg,
       fontSize = 20.sp,
       fontWeight = FontWeight.Bold,
@@ -148,14 +193,16 @@ private fun SafeToSpendConfigScreen(
     )
     Spacer(Modifier.height(4.dp))
     Text(
-      "Accounts that count toward Safe to Spend. This is the same setting as in the app, so the Dashboard changes too.",
+      hint ?: "Every credit card is included.",
       color = CfgFgMuted,
       fontSize = 13.sp,
       modifier = Modifier.padding(horizontal = 20.dp),
     )
     Spacer(Modifier.height(16.dp))
 
-    if (options.isEmpty()) {
+    if (hint == null) {
+      Spacer(Modifier.weight(1f))
+    } else if (options.isEmpty()) {
       Text(
         "Open Erebor and add an account first.",
         color = CfgFgMuted,

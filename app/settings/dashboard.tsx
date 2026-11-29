@@ -11,14 +11,16 @@ import {
   PINNED_CARD,
   sanitizeDashboardLayout,
   serializeDashboardLayout,
+  TILES,
   type DashboardLayout,
+  type TileId,
 } from "../../constants/dashboardCards";
 import { updateSettings } from "../../db/actions/settings";
 import { useSettings } from "../../db/queries/settings";
 import { useThemeColors } from "../../theme/palette";
 
 // Customise Dashboard (spec.md §5.22): per-card show/hide and ▲/▼
-// ordering. Four rows don't justify a drag library. Every change writes the whole layout back through the
+// ordering, plus which Shortcuts tiles show. Eight rows don't justify a drag library. Every change writes the whole layout back through the
 // sanitiser, so the stored value can never violate the invariants.
 export default function CustomiseDashboardScreen() {
   const { settings } = useSettings();
@@ -48,6 +50,13 @@ export default function CustomiseDashboardScreen() {
     if (hidden) set.add(id);
     else set.delete(id);
     save({ ...layout, hidden: Array.from(set) });
+  }
+
+  function setTileHidden(id: TileId, hidden: boolean) {
+    const set = new Set(layout.hiddenTiles);
+    if (hidden) set.add(id);
+    else set.delete(id);
+    save({ ...layout, hiddenTiles: Array.from(set) });
   }
 
   const switchProps = {
@@ -115,12 +124,39 @@ export default function CustomiseDashboardScreen() {
         })}
       </SettingsSection>
 
+      <SettingsSection title="Shortcuts tiles">
+        {TILES.map((tile, index) => {
+          const last = index === TILES.length - 1;
+          const visible = !layout.hiddenTiles.includes(tile.id);
+          return (
+            <View
+              key={tile.id}
+              className={`flex-row items-center gap-3 px-4 py-3 ${last ? "" : "border-b border-glass-border"}`}
+            >
+              <Icon name={tile.icon} size={18} color={visible ? colors.accent : colors.fgSubtle} />
+              <Text className={`flex-1 text-base ${visible ? "text-fg" : "text-fg-muted"}`}>{tile.label}</Text>
+              <Switch
+                value={visible}
+                onValueChange={(v) => setTileHidden(tile.id, !v)}
+                accessibilityLabel={`Show the ${tile.label} tile`}
+                {...switchProps}
+              />
+            </View>
+          );
+        })}
+      </SettingsSection>
+      {layout.hiddenTiles.length === TILES.length && (
+        <Text className="-mt-3 px-1 text-xs text-fg-muted">
+          With every tile off, the Shortcuts section isn&rsquo;t shown on the Dashboard.
+        </Text>
+      )}
+
       {!isDefaultLayout(layout) && (
         <SettingsSection title="Reset">
           <SettingsRow
             icon="recycle"
             label="Reset to default"
-            sublabel="All sections shown, in the original order"
+            sublabel="All sections and tiles shown, in the original order"
             onPress={() => save(DEFAULT_LAYOUT)}
             last
           />

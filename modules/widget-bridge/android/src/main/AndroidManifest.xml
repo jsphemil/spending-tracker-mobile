@@ -55,5 +55,47 @@
         <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
       </intent-filter>
     </activity>
+
+    <receiver
+        android:name=".SpendableGlanceWidgetReceiver"
+        android:exported="false"
+        android:label="Erebor Spendable balance">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/spendable_widget_info" />
+    </receiver>
+
+    <activity
+        android:name=".SpendableWidgetConfigActivity"
+        android:exported="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+      </intent-filter>
+    </activity>
+
+    <receiver
+        android:name=".CreditCardsGlanceWidgetReceiver"
+        android:exported="false"
+        android:label="Erebor Credit cards">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+          android:name="android.appwidget.provider"
+          android:resource="@xml/credit_cards_widget_info" />
+    </receiver>
+
+    <activity
+        android:name=".CreditCardsWidgetConfigActivity"
+        android:exported="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

@@ -1,5 +1,6 @@
 package expo.modules.widgetbridge
 
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.state.updateAppWidgetState
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -28,11 +29,18 @@ class WidgetBridgeModule : Module() {
             updateAppWidgetState(context, glanceId) { prefs -> prefs.bumpDataVersion() }
             AccountsGlanceWidget().update(context, glanceId)
           }
-          // Safe to Spend reads the same balances, so it refreshes on the same writes.
-          boundAppWidgetIds(context, SafeToSpendGlanceWidgetReceiver::class.java).forEach { appWidgetId ->
-            val glanceId = glanceIdFor(context, appWidgetId)
-            updateAppWidgetState(context, glanceId) { prefs -> prefs.bumpDataVersion() }
-            SafeToSpendGlanceWidget().update(context, glanceId)
+          // Safe to Spend, Spendable balance and Credit cards read the same
+          // balances, so they refresh on the same writes.
+          listOf<Pair<Class<*>, () -> GlanceAppWidget>>(
+            SafeToSpendGlanceWidgetReceiver::class.java to { SafeToSpendGlanceWidget() },
+            SpendableGlanceWidgetReceiver::class.java to { SpendableGlanceWidget() },
+            CreditCardsGlanceWidgetReceiver::class.java to { CreditCardsGlanceWidget() },
+          ).forEach { (receiver, widget) ->
+            boundAppWidgetIds(context, receiver).forEach { appWidgetId ->
+              val glanceId = glanceIdFor(context, appWidgetId)
+              updateAppWidgetState(context, glanceId) { prefs -> prefs.bumpDataVersion() }
+              widget().update(context, glanceId)
+            }
           }
         }
       }

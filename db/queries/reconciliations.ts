@@ -24,14 +24,14 @@ function useReconciliationSignals(accountId: number) {
 }
 
 export function useReconciliationHistory(accountId: number) {
-  const signals = useReconciliationSignals(accountId);
+  const [recSignal, txSignal] = useReconciliationSignals(accountId);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- signals are the change signals
-  return useMemo(() => reconciliationHistory(db, accountId), [accountId, ...signals]);
+  return useMemo(() => reconciliationHistory(db, accountId), [accountId, recSignal, txSignal]);
 }
 
 // Account Detail only needs the newest check.
 export function useLastReconciliation(accountId: number) {
-  const signals = useReconciliationSignals(accountId);
+  const [recSignal, txSignal] = useReconciliationSignals(accountId);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- signals are the change signals
-  return useMemo(() => lastReconciliation(db, accountId), [accountId, ...signals]);
+  return useMemo(() => lastReconciliation(db, accountId), [accountId, recSignal, txSignal]);
 }

@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } f
 import { Link, useFocusEffect, type Href } from "expo-router";
 import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
+import { CreditCardsSection, SpendableSection } from "../../components/DashboardTotals";
 import { FundRow } from "../../components/FundRow";
 import { HeaderAction, ScreenHeader } from "../../components/ScreenHeader";
 import { FirstVisitHint } from "../../components/FirstVisitHint";
@@ -9,7 +10,7 @@ import { UnconvertedCurrenciesNote } from "../../components/UnconvertedCurrencie
 import { WhatsNewSheet } from "../../components/WhatsNewSheet";
 import { Icon } from "../../components/ui/Icon";
 import { shouldShowWhatsNew } from "../../constants/changelog";
-import { parseDashboardLayout, type CardId } from "../../constants/dashboardCards";
+import { parseDashboardLayout, TILES, type CardId } from "../../constants/dashboardCards";
 import { updateSettings } from "../../db/actions/settings";
 import { db } from "../../db/client";
 import { accounts as accountsTable } from "../../db/schema";
@@ -67,8 +68,9 @@ export default function DashboardScreen() {
   // memory across midnight (or a month end) kept showing yesterday's month,
   // and V4 has no month arrows to move on with.
   const [dayKey, setDayKey] = useState(() => new Date().toDateString());
-  // The Safe to Spend widget's Customise screen writes the per-account flag
-  // natively, which live queries can't see, so re-read it on focus too.
+  // The Safe to Spend and Spendable widgets' Customise screens write the
+  // per-account flags natively, which live queries can't see, so re-read
+  // them on focus too.
   const [focusTick, setFocusTick] = useState(0);
   const refreshDay = useCallback(() => {
     setDayKey(new Date().toDateString());
@@ -103,13 +105,22 @@ export default function DashboardScreen() {
   // in its own currency, then totalled in base. A foreign account with no
   // cached rate converts to 0 and is flagged below rather than guessed.
   const safeDays = daysRemainingInMonth(period) ?? 1;
-  const safeFlags = useMemo(
-    () => new Map(db.select({ id: accountsTable.id, flag: accountsTable.safeToSpendEnabled }).from(accountsTable).all().map((r) => [r.id, r.flag])),
+  const liveAccounts = useMemo(() => {
+    const flags = new Map(
+      db
+        .select({ id: accountsTable.id, safe: accountsTable.safeToSpendEnabled, spendable: accountsTable.spendableEnabled })
+        .from(accountsTable)
+        .all()
+        .map((r) => [r.id, r]),
+    );
+    return (accounts ?? []).map((a) => {
+      const f = flags.get(a.id);
+      return f ? { ...a, safeToSpendEnabled: f.safe, spendableEnabled: f.spendable } : a;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- focusTick is the refresh signal
-    [accounts, focusTick],
-  );
-  const safeAccounts = (accounts ?? [])
-    .filter((a) => countsTowardSafeToSpend({ ...a, safeToSpendEnabled: safeFlags.get(a.id) ?? a.safeToSpendEnabled }))
+  }, [accounts, focusTick]);
+  const safeAccounts = liveAccounts
+    .filter(countsTowardSafeToSpend)
     .map((a) => ({
       account: a,
       perDayMinor: safeToSpendPerDayMinor(leftToSpendMinor(a, accountBalanceAsOf?.get(a.id) ?? 0), safeDays),
@@ -247,6 +258,7 @@ export default function DashboardScreen() {
 
   const { appVersion } = appVersionLabel();
   const layout = parseDashboardLayout(settings?.dashboardLayout);
+  const shownTiles = TILES.filter((t) => !layout.hiddenTiles.includes(t.id));
   const whatsNewVisible = settings ? shouldShowWhatsNew(settings, appVersion) : false;
 
   const lastMonthName = monthName(shiftMonth(period, -1));
@@ -282,6 +294,24 @@ export default function DashboardScreen() {
           <UnconvertedCurrenciesNote currencies={unconvertedCurrencies} subject="Net worth" />
         </Pressable>
       </Link>
+    ),
+    spendable: (
+      <SpendableSection
+        accounts={liveAccounts}
+        balances={accountBalanceAsOf}
+        toBaseMinor={toBaseMinor}
+        unconvertedCurrencies={unconvertedCurrencies}
+        baseCurrency={baseCurrency}
+      />
+    ),
+    creditCards: (
+      <CreditCardsSection
+        accounts={liveAccounts}
+        balances={accountBalanceAsOf}
+        toBaseMinor={toBaseMinor}
+        unconvertedCurrencies={unconvertedCurrencies}
+        baseCurrency={baseCurrency}
+      />
     ),
     safeToSpend: (
       <View>
@@ -393,9 +423,32 @@ export default function DashboardScreen() {
         )}
       </View>
     ),
+    quickLinks: (
+      <View>
+        <SectionTitle title="Shortcuts" />
+        <View className="flex-row flex-wrap gap-2">
+          {shownTiles.map((t) => (
+            <Link key={t.id} href={t.href} asChild>
+              <Pressable
+                accessibilityRole="button"
+                className="min-w-[30%] flex-1 items-center gap-1.5 rounded-card border border-glass-border bg-glass px-1 py-3"
+              >
+                <Icon name={t.icon} size={20} color={colors.accent} />
+                <Text className="text-center text-xs font-medium text-fg" numberOfLines={2}>
+                  {t.label}
+                </Text>
+              </Pressable>
+            </Link>
+          ))}
+        </View>
+      </View>
+    ),
   };
 
-  const visibleSections = layout.order.filter((id) => !layout.hidden.includes(id));
+  // Shortcuts with every tile turned off would be an empty heading.
+  const visibleSections = layout.order.filter(
+    (id) => !layout.hidden.includes(id) && (id !== "quickLinks" || shownTiles.length > 0),
+  );
 
   return (
     <View className="flex-1 bg-bg">

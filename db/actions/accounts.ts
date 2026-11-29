@@ -110,6 +110,19 @@ function syncOpeningBalanceTransaction(
   }
 }
 
+// The Dashboard's "Choose accounts" for Spendable balance (spec.md §5.28).
+// Writes explicit booleans for the accounts whose tick changed, the same
+// column the Spendable widget's Customise screen writes.
+export function setSpendableAccounts(changes: { id: number; counts: boolean }[]): void {
+  if (changes.length === 0) return;
+  db.transaction((tx) => {
+    for (const { id, counts } of changes) {
+      tx.update(accounts).set({ spendableEnabled: counts }).where(eq(accounts.id, id)).run();
+    }
+  });
+  refreshAccountsWidget();
+}
+
 export function updateAccount(id: number, input: AccountUpdateInput): void {
   db.transaction((tx) => {
     tx.update(accounts)

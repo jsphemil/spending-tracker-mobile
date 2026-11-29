@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the launcher's widget picker (android:previewLayout, Android 12+).
+     A static mock of the Spendable balance widget with sample figures, so the
+     picker shows what the widget looks like instead of a blank tile. -->
+<!-- RemoteViews: only RemoteViews-safe views here (no Space/View), or the
+     picker shows a blank "Couldn't add widget" tile. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/safe_to_spend_preview_bg"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <ImageView
+        android:layout_width="18dp"
+        android:layout_height="18dp"
+        android:src="@drawable/ic_erebor_mark"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:text="Spendable balance"
+        android:textColor="#A9A9AC"
+        android:textSize="12sp" />
+    <TextView
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:background="@drawable/safe_to_spend_preview_plus"
+        android:gravity="center"
+        android:text="+"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+  </LinearLayout>
+
+  <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="₹2,48,310.00"
+      android:textColor="#F2F2F3"
+      android:textSize="28sp"
+      android:textStyle="bold" />
+  <TextView
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:text="3 accounts · end of month"
+      android:textColor="#8E8E91"
+      android:textSize="11sp" />
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="28dp"
+      android:layout_marginTop="8dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="HDFC"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="₹1,92,400.00"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+  </LinearLayout>
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="28dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="Cash"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="₹4,910.00"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+  </LinearLayout>
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="28dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="SBI"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="₹51,000.00"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+  </LinearLayout>
+</LinearLayout>

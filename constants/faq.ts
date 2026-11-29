@@ -30,7 +30,12 @@ export const FAQ_SECTIONS: FaqSection[] = [
       {
         question: "What does the Dashboard show me?",
         answer:
-          "Three answers: where you stand (net worth, assets, debt, and what's earmarked in funds), how this month is going (income, spending, what's left), and what needs your attention (over-budget categories, commitments due soon, funds coming up on their date). You can choose which cards appear and in what order under Settings → Customise Dashboard.",
+          "Three answers: where you stand (net worth, assets, debt, and what's earmarked in funds), how this month is going (income, spending, what's left), and what needs your attention (over-budget categories, commitments due soon, funds coming up on their date). It can also show your spendable balance (the accounts you choose, added up), your credit cards (owed, limit and available credit), Safe to Spend, and shortcut tiles. You can choose which sections and tiles appear, and in what order, under Settings → Customise Dashboard.",
+      },
+      {
+        question: "Which accounts count in Spendable balance?",
+        answer:
+          "Savings and wallet accounts, until you change it: tap Choose accounts on the Dashboard's Spendable balance, or long-press the Spendable balance widget → Customise. Deposits and investments can be ticked too; credit cards have their own section. It uses each account's balance at the end of this month, the same figure as the account screens.",
       },
       {
         question: "Can I see the introduction again?",

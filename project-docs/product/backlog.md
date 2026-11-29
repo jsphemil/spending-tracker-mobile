@@ -67,7 +67,7 @@
 - **In-app Info/Tips reference page** (Profile) — a fuller explainer than the one-time onboarding intro above. User explicitly said "later" — deferred, no phase assigned. Accepted into current work (deferred) — spec.md §5.15.
 
 ## In Progress
-- **Dashboard: spendable balance, credit cards summary, shortcuts, and two widgets** (release 5.2.0) — from the Obsidian usage observations, 2026-11-29. Requirements decided; build started 2026-11-29. Plan in `~/.claude/plans/jaunty-chasing-tarjan-of-6a99184a-f103-4964-99d9-76955063d00f.md`.
+- **Dashboard: spendable balance, credit cards summary, shortcuts, and two widgets** (spec.md §5.28, release 5.2.0) — from the Obsidian usage observations, 2026-11-29. Built 2026-11-29; `tsc`/jest (201) clean; code and test reviews done; verified on the Pixel_10 emulator (upgrade, totals, widgets placed/customised/resized). Awaiting Internal testing on the Pixel.
 
 ## Done
 - **5.1.0 balance reconciliation — built and verified 2026-11-29** (spec.md §5.27). Migration `0021`, `services/reconciliation.ts`, reconcile + history screens, monthly reminder. `tsc`/lint/jest (192) clean; code and test reviews done; verified on the Pixel_10 emulator; EAS vc33 released to Internal testing 2026-11-29.
