@@ -21,6 +21,8 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
@@ -45,15 +47,16 @@ import androidx.glance.unit.ColorProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// "Spendable balance" and "Credit cards" (spec.md §5.28): the Dashboard
-// cards of the same names as widgets — the total, plus a row per account
-// when the widget is tall enough. Same look and controls as Safe to Spend:
-// tap opens the app, "+" opens a new expense, long-press → Customise sets
-// the opacity (and, for Spendable, which accounts count — the same setting
-// as the Dashboard's "Choose accounts").
+// The three "total + accounts" widgets — Safe to Spend (§5.20), Spendable
+// balance and Credit Owed (§5.28) — share one layout so they look, resize and
+// scroll the same: tap opens the app, "+" opens a new expense, long-press →
+// Customise sets the opacity (and, for Spendable, which accounts count — the
+// same setting as the Dashboard's "Choose accounts"). Opaque by default:
+// widgets placed on 4.3.0 had a solid card, and configuration_optional means
+// they never see the Customise screen.
 internal const val TOTALS_DEFAULT_OPACITY_PCT = 100
 
-// theme/palette.ts dark tokens, as in SafeToSpendGlanceWidget.
+// theme/palette.ts dark tokens, as in AccountsGlanceWidget.widgetColors.
 private val CARD_BG = Color(0xFF1F1F1F)
 private val TEXT_PRIMARY = Color(0xFFF2F2F3)
 private val TEXT_SECONDARY = Color(0xFFA9A9AC)
@@ -61,36 +64,63 @@ private val TEXT_SUBTLE = Color(0xFF8E8E91)
 private val ACCENT_FILL = Color(0xFF0D51FB)
 private val DANGER = Color(0xFFFF6B6B)
 
-// Laid out from the size the launcher actually gives (LocalSize, SizeMode.Exact),
-// not a fixed height — the lesson from the Accounts widget (spec.md §5.11):
-// fixed heights clip in one direction and leave a void in the other.
+// Laid out from the size the launcher actually gives (LocalSize,
+// SizeMode.Exact) — the lesson from the Accounts widget (spec.md §5.11).
 //   short (< 130dp): header + figure only, smaller "+".
-//   otherwise: + the caption, then as many WHOLE account rows as the height
-//   left over holds. Rows are fixed-height and counted, never a scrolling
-//   list: a LazyColumn cut its last row in half at the default 3x2 size.
-//   Rows that don't fit become "+N more".
-// Narrow (< 200dp) uses a smaller figure so ₹2,48,310.00 isn't cut off.
+//   otherwise: + the caption and the accounts as a swipeable list that takes
+//   whatever height is left (the owner's choice 2026-11-30, matching how Safe
+//   to Spend always worked) — no row-count estimate to get wrong.
+//   narrow (< 200dp): short title and a smaller figure so ₹2,48,310.00 fits.
+// Everything under the header is centred, so a widget taller than its rows
+// splits the spare space instead of leaving a void at the bottom.
 private val ROW_HEIGHT = 28.dp
-// Glance containers hold at most 10 children; rows + "+N more" stay under it.
-private const val MAX_ROW_SLOTS = 8
 
-private data class Fit(val short: Boolean, val narrow: Boolean, val rowSlots: Int)
+private data class Fit(val short: Boolean, val narrow: Boolean)
 
 @Composable
 private fun currentFit(): Fit {
   val size = LocalSize.current
-  val short = size.height < 130.dp
-  val narrow = size.width < 200.dp
-  // padding + header + figure (22sp when narrow, else 28sp) + caption (two
-  // lines when narrow) + gap
-  val used = 32.dp + 40.dp + (if (narrow) 30.dp else 38.dp) + (if (narrow) 30.dp else 16.dp) + 8.dp
-  val slots = if (short) 0 else ((size.height - used) / ROW_HEIGHT).toInt().coerceIn(0, MAX_ROW_SLOTS)
-  return Fit(short, narrow, slots)
+  return Fit(short = size.height < 130.dp, narrow = size.width < 200.dp)
 }
 
-// Rows only when there's more than one account and either all of them fit
-// or at least one row plus "+N more" does.
-private fun Fit.showRows(count: Int) = count > 1 && (rowSlots >= count || rowSlots >= 2)
+// One account line, already formatted by the widget that owns it.
+private data class WidgetRow(val id: Long, val name: String, val colorHex: String, val amount: String, val danger: Boolean)
+
+class SafeToSpendGlanceWidget : GlanceAppWidget() {
+  override val sizeMode = SizeMode.Exact
+
+  override suspend fun provideGlance(context: Context, id: GlanceId) {
+    val openApp = launchAppIntent(context)
+    val icon = currentAppIconBitmap(context)
+    provideContent {
+      val prefs = currentState<Preferences>()
+      // Bumped by WidgetBridgeModule.refreshAccountsWidget after any write,
+      // and by the Customise screen.
+      val dataVersion = prefs[KEY_DATA_VERSION] ?: 0
+      val opacityPct = prefs[KEY_OPACITY_PCT] ?: TOTALS_DEFAULT_OPACITY_PCT
+      val data by produceState<SafeToSpendData?>(null, dataVersion) {
+        value = withContext(Dispatchers.IO) { getSafeToSpendForWidget(context) }
+      }
+      val fit = currentFit()
+      TotalsFrame(if (fit.narrow) "Safe to spend" else "Safe to spend today", openApp, icon, opacityPct, fit) {
+        val d = data
+        when {
+          d == null -> Message("Open Erebor to load")
+          d.rows.isEmpty() -> Message("No accounts counted — turn on \"Count toward Safe to Spend\" on an account")
+          else -> {
+            val days = if (d.daysRemaining == 1) "1 day" else "${d.daysRemaining} days"
+            Body(
+              fit,
+              formatMoney(d.totalBaseMinor, d.baseCurrency),
+              "per day · $days left" + unconverted(d.hasUnconverted),
+              d.rows.map { WidgetRow(it.id, it.name, it.colorHex, if (it.perDayMinor > 0) formatMoney(it.perDayMinor, it.currency) else "—", false) },
+            )
+          }
+        }
+      }
+    }
+  }
+}
 
 class SpendableGlanceWidget : GlanceAppWidget() {
   override val sizeMode = SizeMode.Exact
@@ -112,14 +142,13 @@ class SpendableGlanceWidget : GlanceAppWidget() {
           d == null -> Message("Open Erebor to load")
           d.rows.isEmpty() -> Message("No accounts chosen. Long-press → Customise, or Choose accounts on the Dashboard")
           else -> {
-            Headline(formatMoney(d.totalBaseMinor, d.baseCurrency), fit)
             val n = if (d.rows.size == 1) "1 account" else "${d.rows.size} accounts"
-            if (!fit.short) Caption("$n · end of month" + if (d.hasUnconverted) " · some currencies not converted" else "")
-            if (fit.showRows(d.rows.size)) {
-              Rows(d.rows, fit.rowSlots) { row ->
-                AmountText(formatMoney(row.amountMinor, row.currency), if (row.amountMinor < 0) DANGER else TEXT_PRIMARY)
-              }
-            }
+            Body(
+              fit,
+              formatMoney(d.totalBaseMinor, d.baseCurrency),
+              "$n · end of month" + unconverted(d.hasUnconverted),
+              d.rows.map { WidgetRow(it.id, it.name, it.colorHex, formatMoney(it.amountMinor, it.currency), it.amountMinor < 0) },
+            )
           }
         }
       }
@@ -141,36 +170,41 @@ class CreditCardsGlanceWidget : GlanceAppWidget() {
         value = withContext(Dispatchers.IO) { getCreditCardsForWidget(context) }
       }
       val fit = currentFit()
-      TotalsFrame(if (fit.narrow) "Cards owed" else "Credit cards owed", openApp, icon, opacityPct, fit) {
+      TotalsFrame("Credit Owed", openApp, icon, opacityPct, fit) {
         val d = data
         when {
           d == null -> Message("Open Erebor to load")
           d.rows.isEmpty() -> Message("No credit cards yet")
           else -> {
-            Headline(formatMoney(d.owedBaseMinor, d.baseCurrency), fit)
             val usage = d.usagePercent
             val detail = if (d.limitBaseMinor > 0 && usage != null) {
               "${formatMoney(d.availableBaseMinor, d.baseCurrency)} available · $usage% used"
             } else {
               if (d.rows.size == 1) "1 card" else "${d.rows.size} cards"
             }
-            if (!fit.short) Caption(detail + if (d.hasUnconverted) " · some currencies not converted" else "")
-            if (fit.showRows(d.rows.size)) {
-              // "over limit" goes with the name, which shortens gracefully;
-              // on the amount it squeezed the name out at narrow widths.
-              val over = { row: TotalsRow -> row.limitMinor != null && row.amountMinor > row.limitMinor }
-              Rows(d.rows, fit.rowSlots, nameOf = { if (over(it)) "${it.name} · over limit" else it.name }) { row ->
-                AmountText(
-                  if (row.amountMinor == 0L) "Nothing owed" else formatMoney(row.amountMinor, row.currency),
-                  if (over(row)) DANGER else TEXT_PRIMARY,
-                )
-              }
-            }
+            // "over limit" lives in the caption: on a narrow widget it was cut
+            // off the end of the card's name ("Old Card ·…"). The row's amount
+            // is red.
+            val over = d.rows.count { it.limitMinor != null && it.amountMinor > it.limitMinor }
+            val overText = if (over == 0) "" else if (over == 1) " · 1 card over limit" else " · $over cards over limit"
+            Body(
+              fit,
+              formatMoney(d.owedBaseMinor, d.baseCurrency),
+              detail + overText + unconverted(d.hasUnconverted),
+              d.rows.map {
+                val isOver = it.limitMinor != null && it.amountMinor > it.limitMinor
+                WidgetRow(it.id, it.name, it.colorHex, if (it.amountMinor == 0L) "Nothing owed" else formatMoney(it.amountMinor, it.currency), isOver)
+              },
+            )
           }
         }
       }
     }
   }
+}
+
+class SafeToSpendGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
+  override val glanceAppWidget: GlanceAppWidget = SafeToSpendGlanceWidget()
 }
 
 class SpendableGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -180,6 +214,8 @@ class SpendableGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
 class CreditCardsGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
   override val glanceAppWidget: GlanceAppWidget = CreditCardsGlanceWidget()
 }
+
+private fun unconverted(has: Boolean) = if (has) " · some currencies not converted" else ""
 
 @Composable
 private fun TotalsFrame(
@@ -224,9 +260,6 @@ private fun TotalsFrame(
         Text("+", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)))
       }
     }
-    // Centred in the height under the header: with fewer accounts than the
-    // widget has room for, the spare space splits above and below instead of
-    // pooling as a void at the bottom.
     Column(
       modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
       verticalAlignment = Alignment.CenterVertically,
@@ -245,33 +278,18 @@ private fun Message(text: String) {
   )
 }
 
+// The figure, its caption, and (when there's room and more than one
+// account) the swipeable list.
 @Composable
-private fun Headline(text: String, fit: Fit) {
-  val size = if (fit.narrow || fit.short) 22.sp else 28.sp
-  Text(text, maxLines = 1, style = TextStyle(fontSize = size, fontWeight = FontWeight.Bold, color = ColorProvider(TEXT_PRIMARY)))
-}
-
-@Composable
-private fun Caption(text: String) {
-  Text(text, maxLines = 2, style = TextStyle(fontSize = 11.sp, color = ColorProvider(TEXT_SUBTLE)))
-}
-
-@Composable
-private fun AmountText(text: String, color: Color) {
-  Text(text, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ColorProvider(color)))
-}
-
-@Composable
-private fun Rows(
-  rows: List<TotalsRow>,
-  slots: Int,
-  nameOf: (TotalsRow) -> String = { it.name },
-  amount: @Composable (TotalsRow) -> Unit,
-) {
-  val shown = if (rows.size <= slots) rows else rows.take(slots - 1)
+private fun Body(fit: Fit, figure: String, caption: String, rows: List<WidgetRow>) {
+  val figureSize = if (fit.narrow || fit.short) 22.sp else 28.sp
+  Text(figure, maxLines = 1, style = TextStyle(fontSize = figureSize, fontWeight = FontWeight.Bold, color = ColorProvider(TEXT_PRIMARY)))
+  if (fit.short) return
+  Text(caption, maxLines = 2, style = TextStyle(fontSize = 11.sp, color = ColorProvider(TEXT_SUBTLE)))
+  if (rows.size < 2) return
   Spacer(GlanceModifier.height(8.dp))
-  Column(modifier = GlanceModifier.fillMaxWidth()) {
-    shown.forEach { row ->
+  LazyColumn(modifier = GlanceModifier.fillMaxWidth()) {
+    items(rows, itemId = { it.id }) { row ->
       Row(
         modifier = GlanceModifier.fillMaxWidth().height(ROW_HEIGHT),
         verticalAlignment = Alignment.CenterVertically,
@@ -279,21 +297,17 @@ private fun Rows(
         Box(modifier = GlanceModifier.size(8.dp).cornerRadius(4.dp).background(parseColor(row.colorHex))) {}
         Spacer(GlanceModifier.width(8.dp))
         Text(
-          nameOf(row),
+          row.name,
           maxLines = 1,
           style = TextStyle(fontSize = 13.sp, color = ColorProvider(TEXT_PRIMARY)),
           modifier = GlanceModifier.defaultWeight(),
         )
-        amount(row)
+        Text(
+          row.amount,
+          maxLines = 1,
+          style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ColorProvider(if (row.danger) DANGER else TEXT_PRIMARY)),
+        )
       }
-    }
-    if (shown.size < rows.size) {
-      Text(
-        "+${rows.size - shown.size} more",
-        maxLines = 1,
-        style = TextStyle(fontSize = 12.sp, color = ColorProvider(TEXT_SUBTLE)),
-        modifier = GlanceModifier.height(ROW_HEIGHT).padding(start = 16.dp, top = 6.dp),
-      )
     }
   }
 }

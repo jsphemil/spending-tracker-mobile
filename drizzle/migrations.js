@@ -24,6 +24,7 @@ import m0019 from './0019_safe_to_spend.sql';
 import m0020 from './0020_fy_and_yearly_budgets.sql';
 import m0021 from './0021_reconciliations.sql';
 import m0022 from './0022_spendable_accounts.sql';
+import m0023 from './0023_transaction_balance_indexes.sql';
 
   export default {
     journal,
@@ -50,7 +51,8 @@ m0018,
 m0019,
 m0020,
 m0021,
-m0022
+m0022,
+m0023
     }
   }
   

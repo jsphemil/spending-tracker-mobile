@@ -23,7 +23,9 @@ export const CHANGELOG: ChangelogEntry[] = [
       "New on the Dashboard: Spendable balance, the month-end total of the accounts you choose. Tap Choose accounts to pick them, and tap the total to see each account.",
       "New on the Dashboard: Credit cards, with what you owe across all cards, your total limit, available credit and how much of it you're using.",
       "Shortcuts are back: tiles for Funds, Commitments, Categories, Tags, Reconcile, Calendar, Net worth, Export and Backup. Choose them, hide them or move them in Settings → Customise Dashboard.",
-      "Two new home-screen widgets: Spendable balance and Credit cards. Long-press → Customise to set the background, and for Spendable, the accounts.",
+      "Two new home-screen widgets: Spendable balance and Credit Owed. Long-press → Customise to set the background, and for Spendable, the accounts.",
+      "Safe to Spend, Spendable balance and Credit Owed widgets now share one layout: swipe the account list, and they fit better when small.",
+      "Faster: balances load quicker as your history grows, Transactions search keeps up with your typing, and the app is about 5 MB smaller.",
     ],
   },
   {

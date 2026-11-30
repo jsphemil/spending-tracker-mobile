@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Link, useRouter, type Href } from "expo-router";
 import { Modal, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -86,9 +86,22 @@ const AMOUNT_STYLE = {
   transfer: "text-transfer",
 } as const;
 
+// Memoised: a list re-renders on every search keystroke, and only rows whose
+// data changed need to. onDelete is compared by presence, not identity —
+// every caller passes a fresh `() => confirmDeleteTransaction(db, row)`
+// closure that depends only on the row's own transaction, which is compared.
+// ponytail: if a caller's onDelete ever captures other state, compare it too.
+function sameRow(a: TransactionListItemProps, b: TransactionListItemProps): boolean {
+  return (Object.keys(b) as (keyof TransactionListItemProps)[]).every((k) =>
+    k === "onDelete" ? !a.onDelete === !b.onDelete : a[k] === b[k],
+  ) && Object.keys(a).length === Object.keys(b).length;
+}
+
+export const TransactionListItem = memo(TransactionRow, sameRow);
+
 // One transaction row (spec.md §5.24): tap to edit, long-press for Edit /
 // Duplicate / Delete. V2's three always-visible icons per row are gone.
-export function TransactionListItem({
+function TransactionRow({
   transaction,
   currency,
   categoryName,

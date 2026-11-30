@@ -280,7 +280,13 @@ export const transactions = sqliteTable(
     }),
   },
   (table) => [
-    index("transactions_account_id_idx").on(table.accountId),
+    // (account, date) pairs serve getAccountBalanceMinor's "account before a
+    // cutoff" sums as range scans, run per account on the Dashboard, Accounts,
+    // Analytics and every widget refresh. The to-account one replaced a full
+    // table scan for incoming transfers (5.2.0, migration 0023). The composite
+    // also covers plain account_id lookups, so the old single index went.
+    index("transactions_account_date_idx").on(table.accountId, table.date),
+    index("transactions_to_account_date_idx").on(table.toAccountId, table.date),
     index("transactions_date_idx").on(table.date),
     index("transactions_category_id_idx").on(table.categoryId),
     index("transactions_fund_id_idx").on(table.fundId),

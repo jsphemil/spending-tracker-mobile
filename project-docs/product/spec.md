@@ -49,7 +49,7 @@ pushed to a later phase) · ❌ Dropped (cut from scope).
 | §5.25 | Safe to Spend + 4.3.0 usage fixes | ✅ Built & Verified | **Built 2026-11-12 as 4.3.0, vc27 (Internal testing only); shipped to Production inside 5.0.0 (§5.26).** Widget follow-ups (customise, picker preview, logo, + button) logged in the Obsidian usage note. From the Obsidian usage observations: (1) Safe to Spend — per-account `safe_to_spend_enabled` (migration `0019`, null = savings/wallet by default), Dashboard card `safeToSpend`, and a new Glance widget (`SafeToSpendGlanceWidget.kt`) sharing the rule in `services/safeToSpend.ts`; (2) Budget Mode card shows the cap remaining and labels it a limit, not the balance (§5.5); (3) Commitments lists a pending occurrence whose rule was closed by a later "this and all future" split (`commitmentEntries`, §5.16); (4) net worth privacy toggle removed (§5.19). App changes verified on the Pixel_10 emulator; widget verified on the Pixel. |
 | §5.26 | 5.0.0 — refunds, statements, FY, AMOLED, widget polish | ✅ Built & Verified | **Promoted to Production 2026-11-12 after the owner verified it on the Pixel from Internal testing (widget included).** Built 2026-11-12 as vc28 (EAS `ab104621`), replaces 4.3.0 (vc27, Internal testing only).** (1) Refunds: an expense with a negative amount (Refund toggle on Expense; never recurring), so every expense sum, budget, balance and the Kotlin widget SQL nets it unchanged; (2) PDF statement via `expo-print` (`services/pdfReport.ts`, shares the CSV's `loadExportRows`); (3) `settings.fyStartMonth` + Financial Year screen, Analytics This FY / Last FY shortcuts, `categories.budgetPeriod` month/year budgets (migration `0020`); (4) Black (AMOLED) theme; (5) Safe to Spend widget: logo, "+" opens a new expense, picker preview (`previewLayout`), long-press Customise (opacity per widget + the shared per-account toggle, written natively). Verified on the Pixel_10 emulator; widget changes verified on the Pixel. Code-reviewed (sonnet); all 6 findings fixed. |
 | §5.27 | Balance reconciliation | ✅ Built & Verified | **Built 2026-11-29 as 5.1.0 (vc33); verified on the Pixel_10 emulator; released to Internal testing 2026-11-29.** Type an account's real balance (a card's amount owed) for today or a past day; the gap becomes an Adjusting income/expense. One account or all at once; full history with edited/deleted/changed-since flags; optional monthly reminder. Migration `0021`. See §5.27. |
-| §5.28 | Dashboard totals, shortcuts and two widgets | 🚧 In Progress | **Built 2026-11-29 as 5.2.0; verified on the Pixel_10 emulator (upgrade from 0018 data, totals hand-checked, both widgets placed, customised and resized); EAS build vc35 made 2026-11-30 for Internal testing (vc34 superseded: widget void fix); awaiting the owner's check on the Pixel.** Spendable balance (accounts you tick, month-end, total + rows), Credit cards (owed, limit, available, usage), Shortcuts tiles back on the Dashboard, and two widgets (Spendable balance, Credit cards). Migration `0022`. Native change, so Internal testing first. See §5.28. |
+| §5.28 | Dashboard totals, shortcuts and two widgets | 🚧 In Progress | **Built 2026-11-29 as 5.2.0; verified on the Pixel_10 emulator (upgrade from 0018 data, totals hand-checked, both widgets placed, customised and resized); EAS build vc35 made 2026-11-30 for Internal testing (vc34 superseded: widget void fix); awaiting the owner's check on the Pixel.** Spendable balance (accounts you tick, month-end, total + rows), Credit cards (owed, limit, available, usage), Shortcuts tiles back on the Dashboard, and two widgets (Spendable balance, Credit Owed); the three balance widgets share one swipeable layout; speed index (migration `0023`) and ~5 MB smaller. Migrations `0022`–`0023`. Native change, so Internal testing first. See §5.28. |
 | §5.2a | New Transaction Quick-Entry Redesign | ✅ Built & Verified | **Live in Production 2026-11-03 as 4.2.0, versionCode 26.** Resumed 2026-11-02 from a handoff delivered 2026-10-28. Implemented and verified on-device the same day (Nothing Phone 1, over Metro/USB). `tsc`/`lint`/`jest` (155/155) clean. See §5.2a body below for what was confirmed on-device and the remaining known gaps. No schema change. |
 
 **Remaining known gaps** (everything else above is fully verified,
@@ -1988,7 +1988,7 @@ settled by questionnaire the same day).
   missing a section gets it inserted after its default predecessor, and
   Shortcuts last, so a 5.1 layout gains the two balance cards under Net
   worth without its own order changing.
-- **Widgets** "Erebor Spendable balance" and "Erebor Credit cards":
+- **Widgets** "Erebor Spendable balance" and "Erebor Credit Owed":
   total, with a row per account when the widget is tall enough; tap opens
   the app, "+" opens a new expense, long-press → Customise sets opacity
   (Spendable also ticks accounts, writing the same column as the card).
@@ -1998,22 +1998,41 @@ settled by questionnaire the same day).
   and return null (widget says "Open Erebor to load") until the app has
   run migration `0022`. All three balance widgets refresh on the same
   writes.
-- **Widget sizing** (the lesson from §5.11: fixed heights clip one way and
-  leave a void the other, and a weighted/scrolling list cut its last row in
-  half at the default 3x2). Laid out from `LocalSize` with `SizeMode.Exact`:
-  under 130dp tall, header + figure only; otherwise + caption, then as many
-  **whole** fixed-height rows as the remaining height holds, with "+N more"
-  for the rest (plain `Column`, max 8 slots, under Glance's 10-child cap).
-  Under 200dp wide: short title ("Spendable", "Cards owed") and a 22sp
-  figure. An over-limit card's name carries "over limit" (on the amount it
-  squeezed the name out) and its amount is red. Everything under the header
-  is centred vertically, so a widget taller than its rows splits the spare
-  space above and below instead of leaving a void at the bottom (seen on the
-  emulator at 2x3 with 3 accounts, 2026-11-30).
+- **Widget sizing and list** (revised 2026-11-30 after the owner's Pixel
+  check of vc35: at the same size as Safe to Spend, Spendable showed one
+  row + "+2 more" because the whole-row estimate was conservative, and
+  couldn't be swiped). Safe to Spend, Spendable balance and Credit Owed now
+  share one layout (`TotalsGlanceWidgets.kt`; `SafeToSpendGlanceWidget.kt`
+  folded in, class names unchanged so placed widgets keep working). From
+  `LocalSize` with `SizeMode.Exact`: under 130dp tall, header + figure
+  only; otherwise + caption and the accounts as a swipeable `LazyColumn`
+  (owner's choice, matching how Safe to Spend always worked), no "+N
+  more". Under 200dp wide: short title ("Safe to spend", "Spendable") and
+  a 22sp figure; Safe to Spend gained this (its 28sp figure used to be cut
+  off at 2 columns). Everything under the header is centred, so a widget
+  taller than its rows splits the spare space instead of leaving a void at
+  the bottom. Over-limit cards: red amount on the row and "N card(s) over
+  limit" in the caption (on the name it was cut off: "Old Card ·…").
+- **Name.** The credit widget is "Credit Owed" (owner, 2026-11-30): widget
+  title, picker label "Erebor Credit Owed", preview and Customise screen.
+  The Dashboard card stays "Credit cards".
 - **Picker previews** are `android:previewLayout` RemoteViews mocks, like
   Safe to Spend's. RemoteViews refuse `Space`/`View`: one `<Space>` turned
   both tiles into a grey "Couldn't add widget" box on the emulator, so the
-  previews use margins only.
+  previews use margins only. Safe to Spend's preview had its rows on one
+  squeezed line; now stacked like the widget (2026-11-30).
+- **Speed and size (2026-11-30, from an audit the owner asked for).**
+  Migration `0023` replaces `transactions(account_id)` with
+  `(account_id, date)` and adds `(to_account_id, date)`: the incoming-
+  transfer half of every balance (`services/balance.ts`, widget reader)
+  was a full table scan per account; both sums are now index range scans
+  (`__tests__/balanceIndexes.test.ts` checks the query plans). Fonts
+  imported per weight (the package roots required all 25 files; 7 are
+  used), about 5 MB off the app. Transactions: id maps instead of array
+  scans per row, filtering/totals/grouping memoised, search deferred
+  (`useDeferredValue`), rows `memo`ised. Deferred to a later release: the
+  Dashboard's per-account queries after every save (rewrite as grouped
+  SQL, needs careful testing of financial figures).
 - **Verified 2026-11-29 on the Pixel_10 emulator** over fictional data at
   migration 0018, so 0019–0022 ran on populated tables: a saved 5.1-style
   layout gained the two cards under Net worth with its order kept and

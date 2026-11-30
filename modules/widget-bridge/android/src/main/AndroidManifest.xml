@@ -80,7 +80,7 @@
     <receiver
         android:name=".CreditCardsGlanceWidgetReceiver"
         android:exported="false"
-        android:label="Erebor Credit cards">
+        android:label="Erebor Credit Owed">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>

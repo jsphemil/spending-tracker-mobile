@@ -143,7 +143,7 @@ class SafeToSpendWidgetConfigActivity : AccountTicksConfigActivity() {
   override val screenTitle = "Safe to Spend widget"
   override val ticksHint =
     "Accounts that count toward Safe to Spend. This is the same setting as in the app, so the Dashboard changes too."
-  override val defaultOpacityPct = SAFE_TO_SPEND_DEFAULT_OPACITY_PCT
+  override val defaultOpacityPct = TOTALS_DEFAULT_OPACITY_PCT
   override val receiverClass = SafeToSpendGlanceWidgetReceiver::class.java
   override fun newWidget(): GlanceAppWidget = SafeToSpendGlanceWidget()
   override fun loadOptions(context: Context) = getSafeToSpendOptions(context)
@@ -163,7 +163,7 @@ class SpendableWidgetConfigActivity : AccountTicksConfigActivity() {
 
 // Every card is always included, so only opacity.
 class CreditCardsWidgetConfigActivity : AccountTicksConfigActivity() {
-  override val screenTitle = "Credit cards widget"
+  override val screenTitle = "Credit Owed widget"
   override val ticksHint: String? = null
   override val defaultOpacityPct = TOTALS_DEFAULT_OPACITY_PCT
   override val receiverClass = CreditCardsGlanceWidgetReceiver::class.java

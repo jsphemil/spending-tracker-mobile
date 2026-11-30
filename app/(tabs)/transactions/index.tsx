@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Pressable, SectionList, Text, View } from "react-native";
 import { Searchbar } from "react-native-paper";
@@ -111,36 +111,48 @@ export default function TransactionsListScreen() {
   }, [range?.end]);
   const { data: rows } = useFilteredTransactions({ accountId, categoryId, range });
 
-  const categoryName = (id: number | null) => categories?.find((c) => c.id === id)?.name;
-  const accountName = (id: number | null) => accounts?.find((a) => a.id === id)?.name;
+  // Lookups by id: the search, totals and every row used to scan the
+  // accounts/categories arrays per transaction.
+  const accountById = useMemo(() => new Map((accounts ?? []).map((a) => [a.id, a])), [accounts]);
+  const categoryById = useMemo(() => new Map((categories ?? []).map((c) => [c.id, c])), [categories]);
+  const categoryName = (id: number | null) => (id == null ? undefined : categoryById.get(id)?.name);
+  const accountName = (id: number | null) => (id == null ? undefined : accountById.get(id)?.name);
 
   // Type filter, applied client-side over the already-fetched rows (as V2's
   // Recurring/Transfers filter was). A real filter, not a declutter toggle,
   // so it affects totals too. Income/Expense added in V4.
-  const typeFilteredRows = (rows ?? []).filter((t) => {
-    if (typeFilter === "recurring") return t.recurringRuleId != null;
-    if (typeFilter === "transfer") return t.type === "transfer";
-    if (typeFilter === "income") return t.type === "income";
-    if (typeFilter === "expense") return t.type === "expense";
-    return true;
-  });
+  const typeFilteredRows = useMemo(
+    () =>
+      (rows ?? []).filter((t) => {
+        if (typeFilter === "recurring") return t.recurringRuleId != null;
+        if (typeFilter === "transfer") return t.type === "transfer";
+        if (typeFilter === "income") return t.type === "income";
+        if (typeFilter === "expense") return t.type === "expense";
+        return true;
+      }),
+    [rows, typeFilter],
+  );
 
   // Search narrows the same rows the totals are built from, so the summary
   // answers "how much on X" as well as listing it. Matches the note,
-  // category, account names and the amount.
-  const q = query.trim().toLowerCase();
-  const searchedRows = q
-    ? typeFilteredRows.filter((t) =>
-        [
-          t.description,
-          categoryName(t.categoryId),
-          accountName(t.accountId),
-          accountName(t.toAccountId),
-          // Both "149" and "149.00" match; decimals follow the account currency.
-          ...amountForms(t.amountMinor, accounts?.find((a) => a.id === t.accountId)?.currency ?? baseCurrency),
-        ].some((field) => field?.toLowerCase().includes(q)),
-      )
-    : typeFilteredRows;
+  // category, account names and the amount. Deferred, so typing stays
+  // responsive while a long list (All time) is re-filtered behind it.
+  const deferredQuery = useDeferredValue(query);
+  const q = deferredQuery.trim().toLowerCase();
+  const searchedRows = useMemo(() => {
+    if (!q) return typeFilteredRows;
+    const nameOf = (id: number | null) => (id == null ? undefined : accountById.get(id)?.name);
+    return typeFilteredRows.filter((t) =>
+      [
+        t.description,
+        t.categoryId == null ? undefined : categoryById.get(t.categoryId)?.name,
+        nameOf(t.accountId),
+        nameOf(t.toAccountId),
+        // Both "149" and "149.00" match; decimals follow the account currency.
+        ...amountForms(t.amountMinor, accountById.get(t.accountId)?.currency ?? baseCurrency),
+      ].some((field) => field?.toLowerCase().includes(q)),
+    );
+  }, [q, typeFilteredRows, accountById, categoryById, baseCurrency]);
 
   // Spec 5.6: hides future-dated *rows* only (a declutter toggle — totals
   // stay complete), and only while genuinely viewing the current month.
@@ -150,42 +162,52 @@ export default function TransactionsListScreen() {
   const todayDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const isCurrentMonth =
     filterMode === "month" && now.getFullYear() === period.year && now.getMonth() === period.month;
-  const selectedAccount = accountId ? accounts?.find((a) => a.id === accountId) : undefined;
+  const selectedAccount = accountId ? accountById.get(accountId) : undefined;
   const showFutureTxEnabled =
     selectedAccount && settings
       ? resolveAccountSettings(selectedAccount, settings).showFutureTxEnabled
       : settings?.showFutureTxGlobal ?? true;
   const hidingFuture = isCurrentMonth && !showFutureTxEnabled;
-  const visibleRows = hidingFuture ? searchedRows.filter((t) => t.date <= todayDateOnly) : searchedRows;
+  const todayMs = todayDateOnly.getTime();
+  const visibleRows = useMemo(
+    () => (hidingFuture ? searchedRows.filter((t) => t.date.getTime() <= todayMs) : searchedRows),
+    [hidingFuture, searchedRows, todayMs],
+  );
   const hiddenFutureCount = searchedRows.length - visibleRows.length;
 
   // With a single account selected every row already shares that account's
   // currency, so totals show natively. Across "All accounts" rows can mix
   // currencies — everything is converted to the base currency before
   // summing rather than adding raw minor units of different currencies.
-  const currency = accountId
-    ? accounts?.find((a) => a.id === accountId)?.currency ?? baseCurrency
-    : baseCurrency;
+  const currency = accountId ? accountById.get(accountId)?.currency ?? baseCurrency : baseCurrency;
   const { toBaseMinor, unconvertedCurrencies } = useBaseConverter((accounts ?? []).map((a) => a.currency));
-  const totals = searchedRows.reduce(
-    (acc, t) => {
-      const txCurrency = accounts?.find((a) => a.id === t.accountId)?.currency ?? "INR";
-      const amountMinor = accountId ? t.amountMinor : toBaseMinor(t.amountMinor, txCurrency);
-      if (t.type === "income") acc.incomeMinor += amountMinor;
-      if (t.type === "expense") acc.expenseMinor += amountMinor;
-      return acc;
-    },
-    { incomeMinor: 0, expenseMinor: 0 },
+  const totals = useMemo(
+    () =>
+      searchedRows.reduce(
+        (acc, t) => {
+          const txCurrency = accountById.get(t.accountId)?.currency ?? "INR";
+          const amountMinor = accountId ? t.amountMinor : toBaseMinor(t.amountMinor, txCurrency);
+          if (t.type === "income") acc.incomeMinor += amountMinor;
+          if (t.type === "expense") acc.expenseMinor += amountMinor;
+          return acc;
+        },
+        { incomeMinor: 0, expenseMinor: 0 },
+      ),
+    [searchedRows, accountById, accountId, toBaseMinor],
   );
 
   // Rows arrive newest first; group consecutive days.
-  const sections: { title: string; data: typeof visibleRows }[] = [];
-  for (const t of visibleRows) {
-    const title = dayHeading(new Date(t.date.getFullYear(), t.date.getMonth(), t.date.getDate()), todayDateOnly);
-    const last = sections[sections.length - 1];
-    if (last?.title === title) last.data.push(t);
-    else sections.push({ title, data: [t] });
-  }
+  const sections = useMemo(() => {
+    const today = new Date(todayMs);
+    const out: { title: string; data: typeof visibleRows }[] = [];
+    for (const t of visibleRows) {
+      const title = dayHeading(new Date(t.date.getFullYear(), t.date.getMonth(), t.date.getDate()), today);
+      const last = out[out.length - 1];
+      if (last?.title === title) last.data.push(t);
+      else out.push({ title, data: [t] });
+    }
+    return out;
+  }, [visibleRows, todayMs]);
 
   // What's applied, as removable chips — the screen's only filter UI.
   const activeChips: { key: string; label: string; clear: () => void }[] = [];
@@ -315,7 +337,7 @@ export default function TransactionsListScreen() {
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: TAB_BAR_CLEARANCE }}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          <EmptyState message={q ? `Nothing matches "${query.trim()}".` : "No transactions for these filters."} />
+          <EmptyState message={q ? `Nothing matches "${deferredQuery.trim()}".` : "No transactions for these filters."} />
         }
         renderSectionHeader={({ section }) => (
           <Text accessibilityRole="header" className="mt-4 text-xs font-medium text-fg-muted">
@@ -325,7 +347,7 @@ export default function TransactionsListScreen() {
         renderItem={({ item }) => (
           <TransactionListItem
             transaction={item}
-            currency={accounts?.find((a) => a.id === item.accountId)?.currency ?? "INR"}
+            currency={accountById.get(item.accountId)?.currency ?? "INR"}
             categoryName={categoryName(item.categoryId)}
             fromAccountName={item.type === "transfer" ? accountName(item.accountId) : undefined}
             toAccountName={item.type === "transfer" ? accountName(item.toAccountId) : undefined}

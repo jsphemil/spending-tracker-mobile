@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shown in the launcher's widget picker (android:previewLayout, Android 12+).
      A static mock of SafeToSpendGlanceWidget with sample figures, so the
-     picker shows what the widget looks like instead of a blank tile. -->
+     picker shows what the widget looks like instead of a blank tile. Rows
+     stacked like the widget's own list (they were one squeezed line).
+     RemoteViews: no Space/View, or the picker shows a blank tile. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -51,11 +53,65 @@
       android:text="per day · 19 days left"
       android:textColor="#8E8E91"
       android:textSize="11sp" />
-  <TextView
-      android:layout_width="wrap_content"
-      android:layout_height="wrap_content"
-      android:layout_marginTop="10dp"
-      android:text="Wallet  ₹70.00    Salary  ₹787.74    Expense  ₹340.79"
-      android:textColor="#F2F2F3"
-      android:textSize="12sp" />
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="28dp"
+      android:layout_marginTop="8dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="Wallet"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="₹70.00"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+  </LinearLayout>
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="28dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="Salary"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="₹787.74"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+  </LinearLayout>
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="28dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+    <TextView
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:maxLines="1"
+        android:text="Expense"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="₹340.79"
+        android:textColor="#F2F2F3"
+        android:textSize="13sp" />
+  </LinearLayout>
 </LinearLayout>

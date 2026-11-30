@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shown in the launcher's widget picker (android:previewLayout, Android 12+).
-     A static mock of the Credit cards owed widget with sample figures, so the
+     A static mock of the Credit Owed widget with sample figures, so the
      picker shows what the widget looks like instead of a blank tile. -->
 <!-- RemoteViews: only RemoteViews-safe views here (no Space/View), or the
      picker shows a blank "Couldn't add widget" tile. -->
@@ -26,7 +26,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_weight="1"
-        android:text="Credit cards owed"
+        android:text="Credit Owed"
         android:textColor="#A9A9AC"
         android:textSize="12sp" />
     <TextView
