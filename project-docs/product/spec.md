@@ -2028,6 +2028,14 @@ settled by questionnaire the same day).
   taller than its rows splits the spare space instead of leaving a void at
   the bottom. Over-limit cards: red amount on the row and "N card(s) over
   limit" in the caption (on the name it was cut off: "Old Card ·…").
+- **Down to 1x1 (owner, 2026-11-30, after the Pixel showed the old Safe to
+  Spend figure cut in half at 1 row).** `minResizeWidth/Height` 40dp on
+  all three. Under 120dp wide: short label ("Safe/day", "Spendable",
+  "Credit Owed") and the amount via `formatMoneyCompact` (whole units;
+  ₹12,767 · ₹1.3L · ₹2.1Cr, other currencies K/M/B), centred; the "+"
+  joins at 130dp+ tall (1x2 and up). Every figure's size is fitted to the
+  width (`fitSp`, ≤28sp) so no size clips it. Verified on the emulator at
+  1x1 (Safe/day ₹1.3L, Credit Owed ₹1L), 1x2 and 2x1.
 - **Name.** The credit widget is "Credit Owed" (owner, 2026-11-30): widget
   title, picker label "Erebor Credit Owed", preview and Customise screen.
   The Dashboard card stays "Credit cards".

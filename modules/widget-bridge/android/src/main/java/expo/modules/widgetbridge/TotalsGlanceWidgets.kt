@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
@@ -70,18 +72,30 @@ private val DANGER = Color(0xFFFF6B6B)
 //   otherwise: + the caption and the accounts as a swipeable list that takes
 //   whatever height is left (the owner's choice 2026-11-30, matching how Safe
 //   to Spend always worked) — no row-count estimate to get wrong.
-//   narrow (< 200dp): short title and a smaller figure so ₹2,48,310.00 fits.
+//   narrow (< 200dp): short title.
+//   tiny (< 120dp, one column — resizable down to 1x1 since 2026-11-30):
+//   short label + amount (whole units, ₹1.3L style) centred; the "+" too
+//   once it's at least 130dp tall (1x2 and up). No account list.
+// The figure's size is fitted to the width (up to 28sp) instead of fixed,
+// so no size clips it — the old Safe to Spend cut its figure in half at 1
+// row tall on the Pixel.
 // Everything under the header is centred, so a widget taller than its rows
 // splits the spare space instead of leaving a void at the bottom.
 private val ROW_HEIGHT = 28.dp
 
-private data class Fit(val short: Boolean, val narrow: Boolean)
+private data class Fit(val short: Boolean, val narrow: Boolean, val tiny: Boolean, val width: Dp)
 
 @Composable
 private fun currentFit(): Fit {
   val size = LocalSize.current
-  return Fit(short = size.height < 130.dp, narrow = size.width < 200.dp)
+  return Fit(short = size.height < 130.dp, narrow = size.width < 200.dp, tiny = size.width < 120.dp, width = size.width)
 }
+
+// Largest size up to maxSp at which `text` fits `widthDp` on one line,
+// estimating a bold digit/₹ at ~0.6em (commas and points are narrower, so
+// this errs small rather than clipping).
+private fun fitSp(text: String, widthDp: Float, maxSp: Float): TextUnit =
+  (widthDp / (text.length.coerceAtLeast(1) * 0.6f)).coerceIn(9f, maxSp).sp
 
 // One account line, already formatted by the widget that owns it.
 private data class WidgetRow(val id: Long, val name: String, val colorHex: String, val amount: String, val danger: Boolean)
@@ -102,7 +116,8 @@ class SafeToSpendGlanceWidget : GlanceAppWidget() {
         value = withContext(Dispatchers.IO) { getSafeToSpendForWidget(context) }
       }
       val fit = currentFit()
-      TotalsFrame(if (fit.narrow) "Safe to spend" else "Safe to spend today", openApp, icon, opacityPct, fit) {
+      val tinyFigure = data?.let { formatMoneyCompact(it.totalBaseMinor, it.baseCurrency) } ?: "—"
+      TotalsFrame(if (fit.narrow) "Safe to spend" else "Safe to spend today", openApp, icon, opacityPct, fit, "Safe/day", tinyFigure) {
         val d = data
         when {
           d == null -> Message("Open Erebor to load")
@@ -136,7 +151,8 @@ class SpendableGlanceWidget : GlanceAppWidget() {
         value = withContext(Dispatchers.IO) { getSpendableForWidget(context) }
       }
       val fit = currentFit()
-      TotalsFrame(if (fit.narrow) "Spendable" else "Spendable balance", openApp, icon, opacityPct, fit) {
+      val tinyFigure = data?.takeIf { it.rows.isNotEmpty() }?.let { formatMoneyCompact(it.totalBaseMinor, it.baseCurrency) } ?: "—"
+      TotalsFrame(if (fit.narrow) "Spendable" else "Spendable balance", openApp, icon, opacityPct, fit, "Spendable", tinyFigure) {
         val d = data
         when {
           d == null -> Message("Open Erebor to load")
@@ -170,7 +186,8 @@ class CreditCardsGlanceWidget : GlanceAppWidget() {
         value = withContext(Dispatchers.IO) { getCreditCardsForWidget(context) }
       }
       val fit = currentFit()
-      TotalsFrame("Credit Owed", openApp, icon, opacityPct, fit) {
+      val tinyFigure = data?.takeIf { it.rows.isNotEmpty() }?.let { formatMoneyCompact(it.owedBaseMinor, it.baseCurrency) } ?: "—"
+      TotalsFrame("Credit Owed", openApp, icon, opacityPct, fit, "Credit Owed", tinyFigure) {
         val d = data
         when {
           d == null -> Message("Open Erebor to load")
@@ -224,8 +241,14 @@ private fun TotalsFrame(
   icon: Bitmap,
   opacityPct: Int,
   fit: Fit,
+  tinyLabel: String,
+  tinyFigure: String,
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  if (fit.tiny) {
+    TinyCard(tinyLabel, tinyFigure, openApp, opacityPct, fit)
+    return
+  }
   val plus = if (fit.short) 32.dp else 40.dp
   Column(
     modifier = GlanceModifier
@@ -268,6 +291,42 @@ private fun TotalsFrame(
   }
 }
 
+// One column wide: label and amount centred, plus the "+" when tall enough.
+@Composable
+private fun TinyCard(label: String, figure: String, openApp: Intent, opacityPct: Int, fit: Fit) {
+  Column(
+    modifier = GlanceModifier
+      .fillMaxSize()
+      .cornerRadius(20.dp)
+      .background(CARD_BG.copy(alpha = opacityPct.coerceIn(0, 100) / 100f))
+      .padding(8.dp)
+      .clickable(actionStartActivity(openApp)),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(label, maxLines = 1, style = TextStyle(fontSize = 10.sp, color = ColorProvider(TEXT_SECONDARY)))
+    Text(
+      figure,
+      maxLines = 1,
+      style = TextStyle(fontSize = fitSp(figure, fit.width.value - 16f, 20f), fontWeight = FontWeight.Bold, color = ColorProvider(TEXT_PRIMARY)),
+    )
+    if (!fit.short) {
+      Spacer(GlanceModifier.height(8.dp))
+      Box(
+        modifier = GlanceModifier
+          .size(32.dp)
+          .cornerRadius(16.dp)
+          .background(ACCENT_FILL)
+          .clickable(actionStartActivity(newTransactionIntent("expense")))
+          .semantics { contentDescription = "Add expense" },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text("+", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)))
+      }
+    }
+  }
+}
+
 @Composable
 private fun Message(text: String) {
   Text(
@@ -282,7 +341,8 @@ private fun Message(text: String) {
 // account) the swipeable list.
 @Composable
 private fun Body(fit: Fit, figure: String, caption: String, rows: List<WidgetRow>) {
-  val figureSize = if (fit.narrow || fit.short) 22.sp else 28.sp
+  val padding = if (fit.short) 24f else 32f
+  val figureSize = fitSp(figure, fit.width.value - padding, if (fit.narrow || fit.short) 22f else 28f)
   Text(figure, maxLines = 1, style = TextStyle(fontSize = figureSize, fontWeight = FontWeight.Bold, color = ColorProvider(TEXT_PRIMARY)))
   if (fit.short) return
   Text(caption, maxLines = 2, style = TextStyle(fontSize = 11.sp, color = ColorProvider(TEXT_SUBTLE)))

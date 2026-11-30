@@ -387,6 +387,25 @@ fun formatMoney(amountMinor: Long, currency: String): String {
   return "$sign${currencySymbol(currency)}$formatted"
 }
 
+// For 1-column widgets (owner's choice 2026-11-30): whole units, big amounts
+// shortened — ₹12,767 · ₹1.3L · ₹2.1Cr; other currencies $950 · $1.2K · $3.4M.
+// ponytail: ₹99,96,000 reads "₹100L" (rounds within the lakh tier); fine at
+// this size, promote to Cr after rounding if it ever matters.
+fun formatMoneyCompact(amountMinor: Long, currency: String): String {
+  val whole = Math.round(kotlin.math.abs(amountMinor) / Math.pow(10.0, minorUnitsFor(currency).toDouble())).toDouble()
+  val prefix = (if (amountMinor < 0) "-" else "") + currencySymbol(currency)
+  val tiers = if (currency.uppercase() == "INR") listOf(1e7 to "Cr", 1e5 to "L") else listOf(1e9 to "B", 1e6 to "M", 1e3 to "K")
+  for ((size, suffix) in tiers) {
+    if (whole >= size) {
+      val v = Math.round(whole / size * 10) / 10.0
+      return prefix + (if (v % 1.0 == 0.0) v.toLong().toString() else v.toString()) + suffix
+    }
+  }
+  val nf = java.text.NumberFormat.getNumberInstance(java.util.Locale("en", "IN"))
+  nf.maximumFractionDigits = 0
+  return prefix + nf.format(whole)
+}
+
 // ---- Safe to Spend widget ----
 
 data class SafeToSpendRow(
