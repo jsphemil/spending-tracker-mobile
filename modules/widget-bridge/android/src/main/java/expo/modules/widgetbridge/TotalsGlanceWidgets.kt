@@ -224,7 +224,14 @@ private fun TotalsFrame(
         Text("+", style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ColorProvider(Color.White)))
       }
     }
-    content()
+    // Centred in the height under the header: with fewer accounts than the
+    // widget has room for, the spare space splits above and below instead of
+    // pooling as a void at the bottom.
+    Column(
+      modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+      verticalAlignment = Alignment.CenterVertically,
+      content = content,
+    )
   }
 }
 

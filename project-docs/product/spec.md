@@ -2006,7 +2006,10 @@ settled by questionnaire the same day).
   for the rest (plain `Column`, max 8 slots, under Glance's 10-child cap).
   Under 200dp wide: short title ("Spendable", "Cards owed") and a 22sp
   figure. An over-limit card's name carries "over limit" (on the amount it
-  squeezed the name out) and its amount is red.
+  squeezed the name out) and its amount is red. Everything under the header
+  is centred vertically, so a widget taller than its rows splits the spare
+  space above and below instead of leaving a void at the bottom (seen on the
+  emulator at 2x3 with 3 accounts, 2026-11-30).
 - **Picker previews** are `android:previewLayout` RemoteViews mocks, like
   Safe to Spend's. RemoteViews refuse `Space`/`View`: one `<Space>` turned
   both tiles into a grey "Couldn't add widget" box on the emulator, so the
