@@ -26,6 +26,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Two new home-screen widgets: Spendable balance and Credit Owed. Long-press → Customise to set the background, and for Spendable, the accounts.",
       "Safe to Spend, Spendable balance and Credit Owed widgets now share one layout: swipe the account list, and they fit better when small.",
       "Faster: balances load quicker as your history grows, Transactions search keeps up with your typing, and the app is about 5 MB smaller.",
+      "Add and Edit Transaction: the keypad now pushes the form up like the keyboard, so Description, Tags and Repeat stay in reach. The key just says Save, with the amount on the keypad's top line, and Delete is a bin at the top of Edit.",
     ],
   },
   {

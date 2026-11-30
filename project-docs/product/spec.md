@@ -359,6 +359,21 @@ scrolling and at most 3 taps after typing the amount.
   open sheets and fill in once set.
 - **Sticky Save button** outside the scroll view, showing the running
   total, disabled until valid.
+- **Keypad and Save revised 2026-11-30 (5.2.0, owner's Pixel feedback:
+  "lot of friction").** The keypad drew over the form, hiding Description
+  and the extras until dismissed, and "Save · ₹1,54,168.00" wrapped in the
+  act key. Now: the keypad sits in the layout and slides up/down
+  (Reanimated `SlideInDown`/`SlideOutDown`) like the system keyboard, so
+  the form shrinks above it and stays scrollable; tapping Description
+  swaps it for the system keyboard. Act key is just "Save" ("Next" when
+  something's missing, "=" mid-sum); the keypad's top line shows the live
+  amount ("₹1,54,168.00", or "450 + 120 = ₹570.00"), the hint only while
+  empty. The footer button ("Add Transaction"/"Save Changes", no amount)
+  shows only while the keypad is closed; errors show above the keypad
+  when open. Edit Transaction: Delete is a bin icon in the header (same
+  confirm); the pinned button below the form sat outside its background
+  as a white strip in dark mode. Description stays below Category
+  (owner's choice).
 - **New read-only queries** (90-day window, excluding opening
   balances): category usage order, last-used account per category,
   frequent amounts per category — drive the grid order, auto-selected

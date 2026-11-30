@@ -1,19 +1,20 @@
 import { useLiveQuery } from "drizzle-orm/expo-sqlite";
 import { eq } from "drizzle-orm";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Pressable, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { confirmDeleteTransaction } from "../../../components/confirmDeleteTransaction";
+import { Icon } from "../../../components/ui/Icon";
 import { TransactionForm } from "../../../components/TransactionForm";
 import { db } from "../../../db/client";
 import { updateTransaction } from "../../../db/actions/transactions";
 import { useTransactionTagIds } from "../../../db/queries/tags";
 import { recurringRules, transactions } from "../../../db/schema";
 import { describeSchedule, editFutureOccurrences, editSingleOccurrence } from "../../../services/recurrence";
+import { useThemeColors } from "../../../theme/palette";
 
 export default function EditTransactionScreen() {
-  const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const transactionId = Number(id);
   const { data } = useLiveQuery(
@@ -60,8 +61,26 @@ export default function EditTransactionScreen() {
     );
   }
 
+  // Delete is a bin in the header (2026-11-30): pinned under the form it sat
+  // outside the dark background as a white strip below the keypad, and
+  // within thumb reach while typing.
   return (
-    <View className="flex-1">
+    <View className="flex-1 bg-bg">
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              onPress={() => confirmDeleteTransaction(db, transaction, () => router.back())}
+              accessibilityRole="button"
+              accessibilityLabel="Delete transaction"
+              hitSlop={8}
+              className="px-2"
+            >
+              <Icon name="trash-can-outline" size={22} color={colors.danger} />
+            </Pressable>
+          ),
+        }}
+      />
       <TransactionForm
         submitLabel="Save Changes"
         initialValues={{
@@ -100,13 +119,6 @@ export default function EditTransactionScreen() {
           router.back();
         }}
       />
-      <Pressable
-        onPress={() => confirmDeleteTransaction(db, transaction, () => router.back())}
-        className="mx-4 items-center rounded-lg border border-danger/30 py-3"
-        style={{ marginBottom: insets.bottom + 24 }}
-      >
-        <Text className="font-semibold text-danger">Delete Transaction</Text>
-      </Pressable>
     </View>
   );
 }

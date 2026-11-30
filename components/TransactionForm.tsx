@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, Switch, Text, View } from "react-native";
+import Animated, { SlideInDown, SlideOutDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { FormScrollView } from "./ui/FormScrollView";
@@ -478,11 +479,15 @@ export function TransactionForm({
     amountValue > 0 &&
     accountId !== null &&
     (type === "transfer" ? toAccountId !== null && toAccountId !== accountId : categoryId !== null);
-  const actLabel = expressionOpen
-    ? "="
-    : canQuickSave
-      ? `Save · ${formatMoney(majorToMinor(amountValue ?? 0, currency), currency)}`
-      : "Next";
+  const actLabel = expressionOpen ? "=" : canQuickSave ? "Save" : "Next";
+  // The keypad's top line: the amount itself, or the sum and its result while
+  // adding up (×, ÷, − shown as on the keys). Empty → the typing hint.
+  const amountMoney =
+    amountValue !== null && amountValue > 0 ? formatMoney(majorToMinor(amountValue, currency), currency) : "";
+  const keypadDisplay = OP_REGEX.test(amountText)
+    ? amountText.replace(/[+\-*/]/g, (op) => ` ${({ "+": "+", "-": "−", "*": "×", "/": "÷" } as Record<string, string>)[op]} `).trim() +
+      (expressionOpen && amountMoney ? ` = ${amountMoney}` : "")
+    : amountMoney;
 
   function handleAct() {
     if (expressionOpen) {
@@ -518,9 +523,6 @@ export function TransactionForm({
       : "Repeat";
   const showRepeatButton = allowRecurring || isRecurringEdit;
 
-  const saveLabel = `${submitLabel}${
-    amountValue !== null && amountValue > 0 ? ` · ${formatMoney(majorToMinor(amountValue, currency), currency)}` : ""
-  }`;
 
   return (
     <View className="flex-1">
@@ -667,20 +669,13 @@ export function TransactionForm({
         </View>
       </FormScrollView>
 
-      <View
-        className="border-t border-glass-border bg-bg px-4 pt-3"
-        style={{ paddingBottom: insets.bottom + 12 }}
-        accessibilityElementsHidden={keypadOpen}
-        importantForAccessibility={keypadOpen ? "no-hide-descendants" : "auto"}
-      >
-        {error && <Text className="mb-2 text-sm text-danger">{error}</Text>}
-        <Button onPress={handleSubmit} disabled={submitting}>
-          {saveLabel}
-        </Button>
-      </View>
-
-      {keypadOpen && (
-        <View style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}>
+      {/* Like the system keyboard (2026-11-30): the keypad sits in the layout
+          and slides up, so the form shrinks above it and stays scrollable —
+          drawn over the form it hid Description and the extras. Its act key
+          is the Save while it's open; the footer Save returns when it closes. */}
+      {keypadOpen ? (
+        <Animated.View entering={SlideInDown.duration(200)} exiting={SlideOutDown.duration(160)}>
+          {error && <Text className="bg-bg px-4 py-2 text-sm text-danger">{error}</Text>}
           <CalculatorKeypad
             value={amountText}
             onChange={setAmountText}
@@ -689,7 +684,15 @@ export function TransactionForm({
             actLabel={actLabel}
             actIsEquals={expressionOpen}
             onHide={() => setKeypadOpen(false)}
+            display={keypadDisplay}
           />
+        </Animated.View>
+      ) : (
+        <View className="border-t border-glass-border bg-bg px-4 pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+          {error && <Text className="mb-2 text-sm text-danger">{error}</Text>}
+          <Button onPress={handleSubmit} disabled={submitting}>
+            {submitLabel}
+          </Button>
         </View>
       )}
 

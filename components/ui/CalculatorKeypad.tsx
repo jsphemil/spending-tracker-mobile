@@ -14,6 +14,12 @@ interface CalculatorKeypadProps {
   /** true while an expression with a pending operator is open — renders "=" styling on the act key. */
   actIsEquals: boolean;
   onHide: () => void;
+  /**
+   * The live amount for the top line (e.g. "₹1,54,168.00", or
+   * "450 + 120 = ₹570.00" mid-sum) — the act key says only "Save", since the
+   * amount in it wrapped in the narrow key. Empty shows the typing hint.
+   */
+  display?: string;
 }
 
 const OP_CHARS = ["+", "-", "*", "/"] as const;
@@ -85,6 +91,7 @@ export function CalculatorKeypad({
   actLabel,
   actIsEquals,
   onHide,
+  display,
 }: CalculatorKeypadProps) {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -125,7 +132,13 @@ export function CalculatorKeypad({
       style={{ height: 272 + insets.bottom, paddingBottom: 8 + insets.bottom }}
     >
       <View className="h-7 flex-row items-center justify-between px-1">
-        <Text className="text-xs text-fg-muted">Type an amount or a sum like 450 + 120</Text>
+        {display ? (
+          <Text className="font-data flex-1 text-base font-semibold text-fg" numberOfLines={1} accessibilityLiveRegion="polite">
+            {display}
+          </Text>
+        ) : (
+          <Text className="text-xs text-fg-muted">Type an amount or a sum like 450 + 120</Text>
+        )}
         <Pressable onPress={onHide} accessibilityRole="button" accessibilityLabel="Hide keypad" hitSlop={8}>
           <Icon name="chevron-down" size={18} color={colors.fgMuted} />
         </Pressable>
@@ -176,7 +189,7 @@ export function CalculatorKeypad({
             style={{ flex: 2 }}
             className="items-center justify-center rounded-lg bg-accent-fill"
           >
-            <Text className={`font-semibold text-on-accent ${actIsEquals ? "text-2xl" : "text-sm"}`}>{actLabel}</Text>
+            <Text className={`font-semibold text-on-accent ${actIsEquals ? "text-2xl" : "text-base"}`}>{actLabel}</Text>
           </Pressable>
         </View>
       </View>
