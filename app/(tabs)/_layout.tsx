@@ -1,3 +1,4 @@
+import { isChristmasSeason } from "../../services/season";
 import { Tabs } from "expo-router";
 
 import { BottomNavBar } from "../../components/BottomNavBar";
@@ -23,7 +24,9 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: "Dashboard",
-          tabBarIcon: ({ color, size }) => <Icon name="view-dashboard-outline" size={size} color={color} />,
+          tabBarIcon: ({ color, size }) => (
+            <Icon name={isChristmasSeason() ? "tree" : "view-dashboard-outline"} size={size} color={color} />
+          ),
         }}
       />
       <Tabs.Screen

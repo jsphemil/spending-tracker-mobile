@@ -9,6 +9,8 @@ import { FirstVisitHint } from "../../components/FirstVisitHint";
 import { UnconvertedCurrenciesNote } from "../../components/UnconvertedCurrenciesNote";
 import { WhatsNewSheet } from "../../components/WhatsNewSheet";
 import { Icon } from "../../components/ui/Icon";
+import { SNOW_COLOR, SnowFall } from "../../components/ui/SnowFall";
+import { isChristmasSeason } from "../../services/season";
 import { shouldShowWhatsNew } from "../../constants/changelog";
 import { parseDashboardLayout, TILES, type CardId } from "../../constants/dashboardCards";
 import { updateSettings } from "../../db/actions/settings";
@@ -474,6 +476,7 @@ export default function DashboardScreen() {
           </Fragment>
         ))}
       </ScrollView>
+      {isChristmasSeason() && <SnowFall />}
     </View>
   );
 }
@@ -481,9 +484,12 @@ export default function DashboardScreen() {
 function SectionTitle({ title, link }: { title: string; link?: { label: string; href: Href } }) {
   return (
     <View className="mb-3 flex-row items-center justify-between">
-      <Text accessibilityRole="header" className="font-display text-base text-fg">
-        {title}
-      </Text>
+      <View className="flex-1 flex-row items-center gap-1.5">
+        {isChristmasSeason() && <Icon name="snowflake" size={14} color={SNOW_COLOR} />}
+        <Text accessibilityRole="header" className="font-display text-base text-fg">
+          {title}
+        </Text>
+      </View>
       {link && (
         <Link href={link.href} asChild>
           <Pressable accessibilityRole="link" hitSlop={12}>

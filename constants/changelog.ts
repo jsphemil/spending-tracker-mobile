@@ -16,6 +16,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "5.2.1",
+    date: "2026-11-30",
+    title: "Christmas edition",
+    highlights: [
+      "Christmas edition: from 24 December to 2 January the Dashboard has a festive look, with snow falling over it, a tree beside the Erebor name and on the Dashboard tab, and snowflakes beside the section titles.",
+      "Only the look changes. Every figure is the same, and the decorations switch off by themselves after 2 January. Snow is hidden if your phone's reduced motion setting is on.",
+    ],
+  },
+  {
     version: "5.2.0",
     date: "2026-11-29",
     title: "Spendable balance, credit cards and shortcuts",

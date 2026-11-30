@@ -4,6 +4,7 @@ import { Link, useRouter, type Href } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Icon } from "./ui/Icon";
+import { isChristmasSeason } from "../services/season";
 import { useThemeColors } from "../theme/palette";
 
 // The top bar for every main and browse screen (spec.md §5.24 "Shell"),
@@ -50,7 +51,10 @@ export function ScreenHeader({
         >
           {title}
         </Text>
-        <View className="flex-row items-center gap-1">{children}</View>
+        <View className="flex-row items-center gap-1">
+          {brand && isChristmasSeason() && <Icon name="tree" size={18} color={colors.success} />}
+          {children}
+        </View>
       </View>
     </SafeAreaView>
   );
