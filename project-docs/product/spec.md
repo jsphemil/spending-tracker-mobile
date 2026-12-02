@@ -49,6 +49,7 @@ pushed to a later phase) · ❌ Dropped (cut from scope).
 | §5.25 | Safe to Spend + 4.3.0 usage fixes | ✅ Built & Verified | **Built 2026-11-12 as 4.3.0, vc27 (Internal testing only); shipped to Production inside 5.0.0 (§5.26).** Widget follow-ups (customise, picker preview, logo, + button) logged in the Obsidian usage note. From the Obsidian usage observations: (1) Safe to Spend — per-account `safe_to_spend_enabled` (migration `0019`, null = savings/wallet by default), Dashboard card `safeToSpend`, and a new Glance widget (`SafeToSpendGlanceWidget.kt`) sharing the rule in `services/safeToSpend.ts`; (2) Budget Mode card shows the cap remaining and labels it a limit, not the balance (§5.5); (3) Commitments lists a pending occurrence whose rule was closed by a later "this and all future" split (`commitmentEntries`, §5.16); (4) net worth privacy toggle removed (§5.19). App changes verified on the Pixel_10 emulator; widget verified on the Pixel. |
 | §5.26 | 5.0.0 — refunds, statements, FY, AMOLED, widget polish | ✅ Built & Verified | **Promoted to Production 2026-11-12 after the owner verified it on the Pixel from Internal testing (widget included).** Built 2026-11-12 as vc28 (EAS `ab104621`), replaces 4.3.0 (vc27, Internal testing only).** (1) Refunds: an expense with a negative amount (Refund toggle on Expense; never recurring), so every expense sum, budget, balance and the Kotlin widget SQL nets it unchanged; (2) PDF statement via `expo-print` (`services/pdfReport.ts`, shares the CSV's `loadExportRows`); (3) `settings.fyStartMonth` + Financial Year screen, Analytics This FY / Last FY shortcuts, `categories.budgetPeriod` month/year budgets (migration `0020`); (4) Black (AMOLED) theme; (5) Safe to Spend widget: logo, "+" opens a new expense, picker preview (`previewLayout`), long-press Customise (opacity per widget + the shared per-account toggle, written natively). Verified on the Pixel_10 emulator; widget changes verified on the Pixel. Code-reviewed (sonnet); all 6 findings fixed. |
 | §5.27 | Balance reconciliation | ✅ Built & Verified | **Built 2026-11-29 as 5.1.0 (vc33); verified on the Pixel_10 emulator; released to Internal testing 2026-11-29; in Production 2026-11-30 as part of 5.2.0 (vc38).** Type an account's real balance (a card's amount owed) for today or a past day; the gap becomes an Adjusting income/expense. One account or all at once; full history with edited/deleted/changed-since flags; optional monthly reminder. Migration `0021`. See §5.27. |
+| §5.29 | Manual recurring payments, Safe to Spend controls, widget refresh and keypad fixes | 📋 Planned | **Decided 2026-12-02 (release 5.3.0, migration `0024`); awaiting the owner's go.** Manual mode for recurring payments (global setting + per-commitment override, pending list with Mark paid / Skip), Safe to Spend card collapse + Choose accounts, widget refresh after recurring edits/deletes, keypad cold-start glitch fix. See §5.29. |
 | §5.28 | Dashboard totals, shortcuts and two widgets | ✅ Built & Verified | **Promoted to Production 2026-11-30 as 5.2.0, versionCode 38, after the owner's Pixel check via Internal testing (vc34–37 superseded). Built 2026-11-29–30; verified on the Pixel_10 emulator.** Spendable balance (accounts you tick, month-end, total + rows), Credit cards (owed, limit, available, usage), Shortcuts tiles back on the Dashboard, and two widgets (Spendable balance, Credit Owed); the three balance widgets share one swipeable layout; speed index (migration `0023`) and ~5 MB smaller. Migrations `0022`–`0023`. Native change, so Internal testing first. See §5.28. |
 | §5.2a | New Transaction Quick-Entry Redesign | ✅ Built & Verified | **Live in Production 2026-11-03 as 4.2.0, versionCode 26.** Resumed 2026-11-02 from a handoff delivered 2026-10-28. Implemented and verified on-device the same day (Nothing Phone 1, over Metro/USB). `tsc`/`lint`/`jest` (155/155) clean. See §5.2a body below for what was confirmed on-device and the remaining known gaps. No schema change. |
 
@@ -2077,6 +2078,53 @@ settled by questionnaire the same day).
   `app/(tabs)/index.tsx`, `app/settings/dashboard.tsx`,
   `modules/widget-bridge/android/.../TotalsGlanceWidgets.kt`,
   `WidgetCustomiseActivities.kt`.
+
+### 5.29 Manual recurring payments, Safe to Spend controls, widget refresh and keypad fixes 📋 Planned
+
+From the owner's usage observations of 2026-12-01/02 (Obsidian note). Release
+5.3.0; one migration (`0024`); Internal testing first.
+
+**A. Manual mode for recurring payments** (decided 2026-12-02)
+- Settings: "Record recurring payments: Automatically / I confirm each one"
+  (`settings.recurring_manual_global`, default Automatic). Each commitment
+  has Follow global / Automatic / Manual (`recurring_rules.manual_override`,
+  null = follow global). Existing installs behave exactly as today.
+- A manual rule's due occurrences are not materialised. They are *pending*
+  (a pure `pendingOccurrences`, lookback 12 months), shown in the Commitments
+  tab with **Mark paid** (one tap, planned amount and date, then an Edit
+  link) and **Skip this one**, and as one Dashboard "Needs attention" row,
+  "N payments to confirm", linking to Commitments. No notification.
+- Skips live in a new `recurring_skips` table (rule id + occurrence date,
+  cascade on rule delete). `markPaid` is transactional and idempotent
+  (unique rule+date); `deleteSingleOccurrence` also records a skip.
+- Switching Manual to Automatic records the backlog as paid on their due
+  dates (warning first: "N pending payments will be recorded"); skipped
+  stay skipped. Switching to Manual removes the not-yet-due, unedited rows
+  the app generated automatically (warning first); recorded and edited rows
+  stay. Creating a recurring payment in manual mode records the occurrence
+  being entered; later ones ask.
+- Pending items are not transactions, so no balance, net worth, Safe to
+  Spend or widget figure counts them until marked paid (documented; Safe to
+  Spend deducting pending is a possible later change). The Dashboard's
+  "due this week" also lists manual items due in the window.
+
+**B. Safe to Spend card.** A chevron like the other sections, collapsed by
+default (total stays visible), and a "Choose accounts" link opening a sheet
+like Spendable's, writing the same per-account setting ("Count toward Safe
+to Spend") the account screen and widget already use.
+
+**C. Widget refresh bug.** `createRecurringSeries`, `editSingleOccurrence`,
+`editFutureOccurrences`, `deleteSingleOccurrence` and
+`deleteFutureOccurrences` never called `refreshAccountsWidget()`, so the
+widgets stayed stale after a recurring edit (Pixel, 2026-12-02: Spendable
+₹37,340.29 vs ₹22,340.29 in the app). Fixed after each commit, plus after
+exchange-rate and base-currency changes.
+
+**D. Keypad glitch from the widget "+".** On a cold start the 5.2.0
+slide-in animation could stall, leaving the keypad low and a blank gap
+above it (the screen root had no dark background). The slide is removed (the
+keypad appears in place) and New/Edit Transaction roots get the app
+background. Verify with a cold-start deep link.
 
 ## 6. Explicitly out of scope for v1
 
