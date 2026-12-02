@@ -16,6 +16,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "5.3.0",
+    date: "2026-12-02",
+    title: "Confirm recurring payments, and fixes",
+    highlights: [
+      "Recurring payments can now wait for you. In Settings → Account Details, turn on Confirm recurring payments (or set it per commitment in Commitments). Each due payment then appears under To confirm in Commitments, with Mark paid and Skip this one, and as a line in the Dashboard's Needs attention.",
+      "Safe to spend now has a Choose accounts link, and a chevron like the other cards to show or hide its accounts.",
+      "Fixed: the home-screen widgets now update right after you add, edit or delete a recurring payment, and when you change the base currency.",
+      "Fixed: a blank gap above the keypad when New Transaction opened from the widget's + button.",
+      "Includes the Christmas edition: a festive Dashboard from 24 December to 2 January.",
+    ],
+  },
+  {
     version: "5.2.1",
     date: "2026-11-30",
     title: "Christmas edition",

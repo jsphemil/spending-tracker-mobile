@@ -3,7 +3,7 @@ import { Link } from "expo-router";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 
 import { ACCOUNT_TYPE_LABELS } from "../constants/accountTypes";
-import { setSpendableAccounts } from "../db/actions/accounts";
+import { setSafeToSpendAccounts, setSpendableAccounts } from "../db/actions/accounts";
 import type { accounts as accountsTable } from "../db/schema";
 import {
   canBeSpendable,
@@ -12,6 +12,7 @@ import {
   spendableTotals,
 } from "../services/dashboardTotals";
 import { formatMoney } from "../services/format";
+import { countsTowardSafeToSpend } from "../services/safeToSpend";
 import { useThemeColors } from "../theme/palette";
 import { UnconvertedCurrenciesNote } from "./UnconvertedCurrenciesNote";
 import { BottomSheet } from "./ui/BottomSheet";
@@ -102,6 +103,71 @@ export function SpendableSection({
           onClose={() => setChoosing(false)}
         />
       )}
+    </View>
+  );
+}
+
+// Dashboard "Safe to spend today": the per-day total, collapsed by default
+// like the other sections (tap for the accounts), with a Choose accounts
+// sheet (spec.md section 5.29). The figures are computed by the Dashboard
+// (they need the per-account left-to-spend); this owns the layout.
+export function SafeToSpendSection({
+  accounts,
+  rows,
+  totalBaseMinor,
+  days,
+  baseCurrency,
+  unconverted,
+}: {
+  accounts: Account[];
+  rows: { account: Account; perDayMinor: number }[];
+  totalBaseMinor: number;
+  days: number;
+  baseCurrency: string;
+  unconverted: string[];
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  return (
+    <View>
+      <Header
+        title="Safe to spend today"
+        action={{ label: "Choose accounts", onPress: () => setChoosing(true) }}
+      />
+      {rows.length === 0 ? (
+        <Text className="text-sm text-fg-muted">
+          No accounts are counted. Tap &ldquo;Choose accounts&rdquo; to pick some.
+        </Text>
+      ) : (
+        <>
+          <Expander
+            expanded={expanded}
+            onToggle={() => setExpanded((e) => !e)}
+            label="Safe to spend"
+          >
+            <Text className="font-data text-3xl font-bold tabular-nums text-fg">
+              {formatMoney(totalBaseMinor, baseCurrency)}
+            </Text>
+            <Text className="mt-0.5 text-xs text-fg-muted">
+              Per day for the next {plural(days, "day", "days")}, across{" "}
+              {plural(rows.length, "account", "accounts")}
+            </Text>
+          </Expander>
+          <UnconvertedCurrenciesNote currencies={unconverted} subject="Safe to spend" />
+          {expanded && (
+            <View className="mt-3">
+              {rows.map(({ account, perDayMinor }) => (
+                <AccountRow key={account.id} account={account}>
+                  <Text className="font-data text-sm tabular-nums text-fg">
+                    {perDayMinor > 0 ? formatMoney(perDayMinor, account.currency) : "\u2014"}
+                  </Text>
+                </AccountRow>
+              ))}
+            </View>
+          )}
+        </>
+      )}
+      {choosing && <ChooseSafeToSpendSheet accounts={accounts} onClose={() => setChoosing(false)} />}
     </View>
   );
 }
@@ -262,6 +328,67 @@ function ChooseSpendableSheet({
                   setSpendableAccounts([{ id: account.id, counts: v }]);
                 }}
                 accessibilityLabel={`Count ${account.name} as spendable`}
+                trackColor={{ false: colors.glassFill, true: colors.accent }}
+                thumbColor="#ffffff"
+                ios_backgroundColor={colors.glassFill}
+              />
+            </View>
+          );
+        })}
+        <View className="mt-3">
+          <Button onPress={onClose}>Done</Button>
+        </View>
+      </ScrollView>
+    </BottomSheet>
+  );
+}
+
+// Every account can count toward Safe to Spend (a credit card counts by its
+// available credit); each switch writes the account's own setting, the same
+// one the account screen and the widget use.
+function ChooseSafeToSpendSheet({
+  accounts,
+  onClose,
+}: {
+  accounts: Account[];
+  onClose: () => void;
+}) {
+  const colors = useThemeColors();
+  const [pending, setPending] = useState<Record<number, boolean>>({});
+  return (
+    <BottomSheet title="Safe to spend accounts" onClose={onClose}>
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16, gap: 4 }}
+      >
+        <Text className="mb-2 text-sm text-fg-muted">
+          Accounts that count toward your safe-to-spend figure. A credit card counts by its available credit.
+        </Text>
+        {accounts.length === 0 && (
+          <Text className="text-sm text-fg-muted">No accounts yet.</Text>
+        )}
+        {accounts.map((account) => {
+          const on = pending[account.id] ?? countsTowardSafeToSpend(account);
+          return (
+            <View key={account.id} className="min-h-12 flex-row items-center gap-3">
+              <View
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: account.color }}
+              />
+              <View className="flex-1">
+                <Text className="text-base text-fg" numberOfLines={1}>
+                  {account.name}
+                </Text>
+                <Text className="text-xs text-fg-muted">
+                  {ACCOUNT_TYPE_LABELS[account.type]}
+                </Text>
+              </View>
+              <Switch
+                value={on}
+                onValueChange={(v) => {
+                  setPending((p) => ({ ...p, [account.id]: v }));
+                  setSafeToSpendAccounts([{ id: account.id, counts: v }]);
+                }}
+                accessibilityLabel={`Count ${account.name} toward Safe to Spend`}
                 trackColor={{ false: colors.glassFill, true: colors.accent }}
                 thumbColor="#ffffff"
                 ios_backgroundColor={colors.glassFill}

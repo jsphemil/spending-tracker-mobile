@@ -119,6 +119,11 @@ export const FAQ_SECTIONS: FaqSection[] = [
           "Tick 'Make recurring' on a transaction and choose the pattern. Erebor creates the upcoming occurrences ahead of time so they appear in your lists and in the month you page to. Editing one lets you change just that occurrence or this and all future ones.",
       },
       {
+        question: "Can I confirm recurring payments myself instead of having them recorded automatically?",
+        answer:
+          "Yes. In Settings → Account Details, turn on 'Confirm recurring payments'. Each payment that comes due then waits under 'To confirm' in Commitments, where 'Mark paid' records it at the planned amount and date (with an Edit link if the real amount differed) and 'Skip this one' drops it without recording anything. The Dashboard's Needs attention shows how many are waiting. You can also set this per commitment, by tapping 'Recording' on its row in Commitments. Until you mark a payment paid, it isn't counted in any balance or figure. Turning the setting off records anything still waiting.",
+      },
+      {
         question: "What does Commitments show?",
         answer:
           "Every active recurring rule, normalised to a monthly amount — a yearly premium shows as one twelfth — and, when you have recurring income, what share of it is already committed.",

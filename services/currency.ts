@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 
 import type { Db } from "../db/client";
 import { exchangeRateCache } from "../db/schema";
+import { refreshAccountsWidget } from "../widgets/refresh";
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
@@ -102,6 +103,7 @@ export async function getRatesToBase(
 
   if (stale.length === 0) return result;
 
+  let wroteRates = false;
   try {
     const url = `${FRANKFURTER_RATES_URL}?base=${baseCurrency}&quotes=${stale.join(",")}`;
     const response = await fetch(url);
@@ -115,6 +117,7 @@ export async function getRatesToBase(
       // wants the inverse, "1 quote = X base".
       const rateToBase = 1 / rate;
       result[quote] = rateToBase;
+      wroteRates = true;
       const existing = cachedByCurrency.get(quote);
       if (existing) {
         db.update(exchangeRateCache)
@@ -131,6 +134,11 @@ export async function getRatesToBase(
     // Network/API failure — fall through to the stale-cache fallback below
     // rather than crashing whatever screen asked for this.
   }
+
+  // The balance widgets show totals converted to the base currency with these
+  // cached rates, so refreshed rates change what they should show (spec.md
+  // section 5.29).
+  if (wroteRates) refreshAccountsWidget();
 
   // Anything still missing (API down and never cached, or errored this
   // time) falls back to its last-known cached rate, however old, rather

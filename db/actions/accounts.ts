@@ -123,6 +123,19 @@ export function setSpendableAccounts(changes: { id: number; counts: boolean }[])
   refreshAccountsWidget();
 }
 
+// The Dashboard's "Choose accounts" for Safe to Spend (spec.md section 5.29):
+// the same per-account "Count toward Safe to Spend" flag the account screen
+// and the widget's Customise screen write.
+export function setSafeToSpendAccounts(changes: { id: number; counts: boolean }[]): void {
+  if (changes.length === 0) return;
+  db.transaction((tx) => {
+    for (const { id, counts } of changes) {
+      tx.update(accounts).set({ safeToSpendEnabled: counts }).where(eq(accounts.id, id)).run();
+    }
+  });
+  refreshAccountsWidget();
+}
+
 export function updateAccount(id: number, input: AccountUpdateInput): void {
   db.transaction((tx) => {
     tx.update(accounts)

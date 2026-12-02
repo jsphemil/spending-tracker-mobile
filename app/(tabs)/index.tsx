@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } f
 import { Link, useFocusEffect, type Href } from "expo-router";
 import { AppState, Pressable, ScrollView, Text, View } from "react-native";
 
-import { CreditCardsSection, SpendableSection } from "../../components/DashboardTotals";
+import { CreditCardsSection, SafeToSpendSection, SpendableSection } from "../../components/DashboardTotals";
 import { FundRow } from "../../components/FundRow";
 import { HeaderAction, ScreenHeader } from "../../components/ScreenHeader";
 import { FirstVisitHint } from "../../components/FirstVisitHint";
@@ -19,6 +19,7 @@ import { accounts as accountsTable } from "../../db/schema";
 import { useCategories } from "../../db/queries/categories";
 import { useFunds } from "../../db/queries/funds";
 import { useSettings } from "../../db/queries/settings";
+import { usePendingRecurring } from "../../db/queries/recurringRules";
 import { useFilteredTransactions } from "../../db/queries/transactions";
 import { useMonthPosition } from "../../hooks/useMonthPosition";
 import { appVersionLabel } from "../../services/feedbackLink";
@@ -163,6 +164,11 @@ export default function DashboardScreen() {
     ensureMaterialized(db, { through: lookaheadEnd });
   }, [lookaheadEnd]);
   const { data: upcomingTx } = useFilteredTransactions({ range: { start: today, end: lookaheadEnd } });
+  // Manual-mode payments (spec.md section 5.29): the ones already due wait
+  // for "Mark paid" (own attention row); the ones due within the week have no
+  // generated row to find above, so they join "due this week" here.
+  const pendingManual = usePendingRecurring(lookaheadEnd, today);
+  const toConfirm = useMemo(() => pendingManual.filter((p) => p.date <= today), [pendingManual, today]);
   const upcomingCommitments = useMemo(() => {
     const seen = new Set<number>();
     const rows: { id: number; label: string; amount: string; date: Date }[] = [];
@@ -183,8 +189,23 @@ export default function DashboardScreen() {
         date: t.date,
       });
     }
-    return rows;
-  }, [upcomingTx, accounts, categories, baseCurrency]);
+    for (const { rule, date } of pendingManual) {
+      if (date <= today || seen.has(rule.id)) continue;
+      if (rule.type !== "expense" && rule.type !== "transfer") continue;
+      seen.add(rule.id);
+      const account = accounts?.find((a) => a.id === rule.accountId);
+      const category = categories?.find((c) => c.id === rule.categoryId);
+      rows.push({
+        id: -rule.id,
+        label:
+          rule.description ||
+          (rule.type === "transfer" ? `Transfer from ${account?.name ?? "?"}` : (category?.name ?? "Uncategorized")),
+        amount: formatMoney(rule.amountMinor, account?.currency ?? baseCurrency),
+        date,
+      });
+    }
+    return rows.sort((a, b) => a.date.getTime() - b.date.getTime());
+  }, [upcomingTx, pendingManual, today, accounts, categories, baseCurrency]);
 
   // Both fund alerts are real, actionable and derived from real data —
   // §5.19 forbids invented alerts, and a "you haven't contributed this
@@ -218,6 +239,21 @@ export default function DashboardScreen() {
   // attention"): the count says how much, the second line names the most
   // pressing one, and the destination screen has the rest.
   const attentionRows: AttentionRowProps[] = [];
+  if (toConfirm.length > 0) {
+    const { rule, date } = toConfirm[0];
+    const account = accounts?.find((a) => a.id === rule.accountId);
+    const category = categories?.find((c) => c.id === rule.categoryId);
+    const label =
+      rule.description ||
+      (rule.type === "transfer" ? `Transfer from ${account?.name ?? "?"}` : (category?.name ?? "Uncategorized"));
+    attentionRows.push({
+      icon: "calendar-sync-outline",
+      tone: "warning",
+      text: `${plural(toConfirm.length, "payment", "payments")} to confirm`,
+      detail: `Next: ${label}, ${formatMoney(rule.amountMinor, account?.currency ?? baseCurrency)} due ${shortDate(date)}`,
+      href: "/commitments",
+    });
+  }
   if (overBudgetCategories.length > 0) {
     attentionRows.push({
       icon: "shape-outline",
@@ -316,39 +352,14 @@ export default function DashboardScreen() {
       />
     ),
     safeToSpend: (
-      <View>
-        <SectionTitle title="Safe to spend today" />
-        {safeAccounts.length === 0 ? (
-          <Text className="text-sm text-fg-muted">
-            No accounts are counted. Turn on &ldquo;Count toward Safe to Spend&rdquo; when editing an account.
-          </Text>
-        ) : (
-          <>
-            <Text className="font-data text-3xl font-bold tabular-nums text-fg">
-              {formatMoney(safeTotalMinor, baseCurrency)}
-            </Text>
-            <Text className="mt-0.5 text-xs text-fg-muted">
-              Per day for the next {plural(safeDays, "day", "days")}, across {plural(safeAccounts.length, "account", "accounts")}
-            </Text>
-            <UnconvertedCurrenciesNote currencies={safeUnconverted} subject="Safe to spend" />
-            {safeAccounts.length > 1 && (
-              <View className="mt-3">
-                {safeAccounts.map(({ account, perDayMinor }) => (
-                  <Link key={account.id} href={`/accounts/${account.id}`} asChild>
-                    <Pressable accessibilityRole="button" className="min-h-11 flex-row items-center gap-3 border-t border-border py-2.5">
-                      <View className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: account.color }} />
-                      <Text className="flex-1 text-sm text-fg" numberOfLines={1}>{account.name}</Text>
-                      <Text className="font-data text-sm tabular-nums text-fg">
-                        {perDayMinor > 0 ? formatMoney(perDayMinor, account.currency) : "—"}
-                      </Text>
-                    </Pressable>
-                  </Link>
-                ))}
-              </View>
-            )}
-          </>
-        )}
-      </View>
+      <SafeToSpendSection
+        accounts={liveAccounts}
+        rows={safeAccounts}
+        totalBaseMinor={safeTotalMinor}
+        days={safeDays}
+        baseCurrency={baseCurrency}
+        unconverted={safeUnconverted}
+      />
     ),
     month: (
       <Link href="/analytics" asChild>

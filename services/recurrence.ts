@@ -1,15 +1,18 @@
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import type { Db } from "../db/client";
 import type { TransactionInput } from "../db/actions/transactions";
 import {
   recurringRules,
   recurringRuleTags,
+  recurringSkips,
+  settings,
   transactionTags,
   transactions,
   type RecurrenceUnit,
 } from "../db/schema";
 import { refreshAccountsWidget } from "../widgets/refresh";
+import { resolveRecurringManual } from "./settings";
 
 type RecurringRule = typeof recurringRules.$inferSelect;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -82,6 +85,34 @@ function buildOccurrenceData(rule: RecurringRule, occurrenceDate: Date) {
   };
 }
 
+// Inserts one occurrence (with the rule's tags) unless that (rule, date) row
+// already exists; returns the new id, or undefined for the no-op case.
+function insertOccurrence(tx: Tx, rule: RecurringRule, occurrenceDate: Date): number | undefined {
+  const inserted = tx
+    .insert(transactions)
+    .values(buildOccurrenceData(rule, occurrenceDate))
+    .onConflictDoNothing()
+    .returning({ id: transactions.id })
+    .all();
+  const newId = inserted[0]?.id;
+  if (newId === undefined) return undefined;
+  const ruleTags = tx
+    .select({ tagId: recurringRuleTags.tagId })
+    .from(recurringRuleTags)
+    .where(eq(recurringRuleTags.recurringRuleId, rule.id))
+    .all();
+  for (const { tagId } of ruleTags) {
+    tx.insert(transactionTags).values({ transactionId: newId, tagId }).onConflictDoNothing().run();
+  }
+  return newId;
+}
+
+// The global "Automatic / I confirm each one" setting. No settings row (only
+// in tests) means Automatic, the original behaviour.
+function readGlobalManual(tx: Tx): boolean {
+  return tx.select({ v: settings.recurringManualGlobal }).from(settings).limit(1).get()?.v ?? false;
+}
+
 // Idempotent and safe to call repeatedly: the (recurringRuleId,
 // occurrenceDate) unique index + onConflictDoNothing means re-materializing
 // an already-covered date is a no-op rather than a duplicate row. No
@@ -107,27 +138,21 @@ function materializeRule(tx: Tx, rule: RecurringRule, horizon: Date): boolean {
     cursor = addInterval(cursor, rule.intervalCount, rule.intervalUnit);
   }
 
-  const ruleTags = tx
-    .select({ tagId: recurringRuleTags.tagId })
-    .from(recurringRuleTags)
-    .where(eq(recurringRuleTags.recurringRuleId, rule.id))
-    .all();
+  // Occurrences the owner skipped or deleted while the rule was Manual must
+  // not come back if it later switches to Automatic (spec.md section 5.29).
+  const skipped = new Set(
+    tx
+      .select({ date: recurringSkips.occurrenceDate })
+      .from(recurringSkips)
+      .where(eq(recurringSkips.recurringRuleId, rule.id))
+      .all()
+      .map((r) => r.date.getTime()),
+  );
 
   let insertedAny = false;
   for (const occurrenceDate of occurrences) {
-    const inserted = tx
-      .insert(transactions)
-      .values(buildOccurrenceData(rule, occurrenceDate))
-      .onConflictDoNothing()
-      .returning({ id: transactions.id })
-      .all();
-    const newId = inserted[0]?.id;
-    if (newId !== undefined) {
-      insertedAny = true;
-      for (const { tagId } of ruleTags) {
-        tx.insert(transactionTags).values({ transactionId: newId, tagId }).onConflictDoNothing().run();
-      }
-    }
+    if (skipped.has(occurrenceDate.getTime())) continue;
+    if (insertOccurrence(tx, rule, occurrenceDate) !== undefined) insertedAny = true;
   }
 
   // The next call's cursor is derived from this value via addInterval(), so
@@ -154,12 +179,16 @@ export function ensureMaterialized(db: Db, opts?: { through?: Date }): void {
   const horizon = effectiveHorizon(opts?.through);
   let insertedAny = false;
   db.transaction((tx) => {
+    const globalManual = readGlobalManual(tx);
     const rules = tx
       .select()
       .from(recurringRules)
       .where(eq(recurringRules.isActive, true))
       .all()
-      .filter((rule) => rule.startDate <= horizon);
+      .filter((rule) => rule.startDate <= horizon)
+      // Manual rules record nothing by themselves: their due occurrences are
+      // pending until "Mark paid" (spec.md section 5.29).
+      .filter((rule) => !resolveRecurringManual(rule.manualOverride, globalManual));
     for (const rule of rules) {
       if (materializeRule(tx, rule, horizon)) insertedAny = true;
     }
@@ -184,8 +213,9 @@ export function createRecurringSeries(
   db: Db,
   input: TransactionInput,
   schedule: RecurringSchedule,
+  manualOverride: boolean | null = null,
 ): number {
-  return db.transaction((tx) => {
+  const ruleId = db.transaction((tx) => {
     const [rule] = tx
       .insert(recurringRules)
       .values({
@@ -200,6 +230,7 @@ export function createRecurringSeries(
         intervalUnit: schedule.intervalUnit,
         startDate: input.date,
         endDate: schedule.endDate,
+        manualOverride,
       })
       .returning({ id: recurringRules.id })
       .all();
@@ -209,10 +240,25 @@ export function createRecurringSeries(
     }
 
     const createdRule = tx.select().from(recurringRules).where(eq(recurringRules.id, rule.id)).get()!;
-    materializeRule(tx, createdRule, horizonDate());
+    startRule(tx, createdRule);
 
     return rule.id;
   });
+  refreshAccountsWidget();
+  return ruleId;
+}
+
+// A rule that was just created or just replaced by an "edit this and future":
+// Automatic rules materialize ahead as usual; Manual ones record only the
+// occurrence the owner just entered (so a freshly edited payment doesn't
+// vanish and reappear as pending) and leave the rest to "Mark paid".
+function startRule(tx: Tx, rule: RecurringRule): void {
+  if (!resolveRecurringManual(rule.manualOverride, readGlobalManual(tx))) {
+    materializeRule(tx, rule, horizonDate());
+    return;
+  }
+  insertOccurrence(tx, rule, rule.startDate);
+  tx.update(recurringRules).set({ materializedThrough: rule.startDate }).where(eq(recurringRules.id, rule.id)).run();
 }
 
 interface RecurringTransactionRef {
@@ -250,6 +296,7 @@ export function editSingleOccurrence(db: Db, existing: RecurringTransactionRef, 
       tx.insert(transactionTags).values({ transactionId: existing.id, tagId }).run();
     }
   });
+  refreshAccountsWidget();
 }
 
 // "This and all future" edit: closes the old rule the day before this
@@ -268,7 +315,7 @@ export function editFutureOccurrences(
   input: TransactionInput,
   newEndDate: Date | null,
 ): number {
-  return db.transaction((tx) => {
+  const newRuleId = db.transaction((tx) => {
     const oldRule = tx
       .select()
       .from(recurringRules)
@@ -300,6 +347,7 @@ export function editFutureOccurrences(
         endDate: newEndDate,
         isActive: true,
         supersedesRuleId: oldRule.id,
+        manualOverride: oldRule.manualOverride,
       })
       .returning({ id: recurringRules.id })
       .all();
@@ -323,14 +371,32 @@ export function editFutureOccurrences(
       .run();
 
     const createdRule = tx.select().from(recurringRules).where(eq(recurringRules.id, newRule.id)).get()!;
-    materializeRule(tx, createdRule, horizonDate());
+    startRule(tx, createdRule);
 
     return newRule.id;
   });
+  refreshAccountsWidget();
+  return newRuleId;
 }
 
 export function deleteSingleOccurrence(db: Db, transactionId: number): void {
-  db.delete(transactions).where(eq(transactions.id, transactionId)).run();
+  db.transaction((tx) => {
+    const row = tx
+      .select({ ruleId: transactions.recurringRuleId, occurrenceDate: transactions.occurrenceDate })
+      .from(transactions)
+      .where(eq(transactions.id, transactionId))
+      .get();
+    tx.delete(transactions).where(eq(transactions.id, transactionId)).run();
+    // Remember the deletion, so a Manual rule doesn't list this payment as
+    // pending again and an Automatic switch doesn't re-record it.
+    if (row?.ruleId != null && row.occurrenceDate) {
+      tx.insert(recurringSkips)
+        .values({ recurringRuleId: row.ruleId, occurrenceDate: row.occurrenceDate })
+        .onConflictDoNothing()
+        .run();
+    }
+  });
+  refreshAccountsWidget();
 }
 
 export function deleteFutureOccurrences(db: Db, existing: RecurringTransactionRef): void {
@@ -350,6 +416,262 @@ export function deleteFutureOccurrences(db: Db, existing: RecurringTransactionRe
       )
       .run();
   });
+  refreshAccountsWidget();
+}
+
+// ---- Manual recording (spec.md section 5.29, 5.3.0) ----------------------
+//
+// A Manual rule's due occurrences are not transactions. They are *pending*:
+// walked from the rule's materializedThrough watermark (which Manual mode
+// never advances) up to today, minus anything already recorded or skipped.
+
+const LOOKBACK_MONTHS = 12;
+
+export const occurrenceKey = (ruleId: number, date: Date): string => `${ruleId}:${date.getTime()}`;
+
+type PendingRule = Pick<
+  RecurringRule,
+  "id" | "startDate" | "endDate" | "materializedThrough" | "intervalCount" | "intervalUnit"
+>;
+
+// Start of the day after `day`. A rule started today carries the form's time
+// of day (its first occurrence is e.g. today 14:35), so "due by today" must
+// compare against the end of the day, not its midnight.
+function nextDayStart(day: Date): Date {
+  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+}
+
+function todayStart(): Date {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
+
+// Older unactioned occurrences drop out of the pending list rather than
+// piling up forever (a daily rule would otherwise list years of them).
+function lookbackFloor(asOf: Date): Date {
+  return new Date(asOf.getFullYear(), asOf.getMonth() - LOOKBACK_MONTHS, asOf.getDate());
+}
+
+// Pure. `handled` holds occurrenceKey()s of occurrences already recorded as
+// transactions or skipped. Closed rules are included: the occurrences they
+// still owe before an "edit this and future" split stay pending.
+export function pendingOccurrences(
+  rules: PendingRule[],
+  handled: Set<string>,
+  asOf: Date,
+  floor: Date = lookbackFloor(asOf),
+): { ruleId: number; date: Date }[] {
+  const out: { ruleId: number; date: Date }[] = [];
+  const limit = nextDayStart(asOf);
+  for (const rule of rules) {
+    let cursor = rule.materializedThrough
+      ? addInterval(rule.materializedThrough, rule.intervalCount, rule.intervalUnit)
+      : rule.startDate;
+    while (cursor < limit && (!rule.endDate || cursor <= rule.endDate)) {
+      if (cursor >= floor && !handled.has(occurrenceKey(rule.id, cursor))) out.push({ ruleId: rule.id, date: cursor });
+      cursor = addInterval(cursor, rule.intervalCount, rule.intervalUnit);
+    }
+  }
+  return out.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+export interface PendingItem {
+  rule: RecurringRule;
+  date: Date;
+}
+
+// Resolves each rule's mode, then lists the pending occurrences of the
+// Manual ones, soonest first. asOf = today for "to confirm"; a later date
+// also lists what falls due before then (the Dashboard's "due this week").
+export function pendingItems(
+  rules: RecurringRule[],
+  globalManual: boolean,
+  handled: Set<string>,
+  asOf: Date,
+  today: Date = asOf,
+): PendingItem[] {
+  const manual = rules.filter((r) => resolveRecurringManual(r.manualOverride, globalManual));
+  const byId = new Map(manual.map((r) => [r.id, r]));
+  // The lookback is measured from today, so a screen that looks further
+  // ahead (the Dashboard's week) still agrees with Commitments.
+  return pendingOccurrences(manual, handled, asOf, lookbackFloor(today)).map((o) => ({
+    rule: byId.get(o.ruleId)!,
+    date: o.date,
+  }));
+}
+
+function handledKeys(tx: Tx, ruleIds?: number[]): Set<string> {
+  const rowFilter = ruleIds ? inArray(transactions.recurringRuleId, ruleIds) : isNotNull(transactions.recurringRuleId);
+  const rows = tx
+    .select({ ruleId: transactions.recurringRuleId, date: transactions.occurrenceDate })
+    .from(transactions)
+    .where(rowFilter)
+    .all();
+  const skipFilter = ruleIds ? inArray(recurringSkips.recurringRuleId, ruleIds) : undefined;
+  const skips = tx
+    .select({ ruleId: recurringSkips.recurringRuleId, date: recurringSkips.occurrenceDate })
+    .from(recurringSkips)
+    .where(skipFilter)
+    .all();
+  const keys = new Set<string>();
+  for (const r of rows) if (r.ruleId != null && r.date) keys.add(occurrenceKey(r.ruleId, r.date));
+  for (const r of skips) keys.add(occurrenceKey(r.ruleId, r.date));
+  return keys;
+}
+
+// The pending list as stored (used by tests and one-off reads; the screens
+// derive it from live queries with pendingItems()).
+export function loadPendingItems(db: Db, asOf: Date = todayStart()): PendingItem[] {
+  return db.transaction((tx) => {
+    const rules = tx.select().from(recurringRules).all();
+    return pendingItems(rules, readGlobalManual(tx), handledKeys(tx), asOf);
+  });
+}
+
+// "Mark paid": records the occurrence exactly as Automatic mode would have.
+// Idempotent (unique rule + date), so a double tap returns the same row.
+// Returns the transaction id for the "Edit" link, or null if the rule is gone.
+export function markPaid(db: Db, ruleId: number, occurrenceDate: Date): number | null {
+  const id = db.transaction((tx) => {
+    const rule = tx.select().from(recurringRules).where(eq(recurringRules.id, ruleId)).get();
+    if (!rule) return null;
+    tx.delete(recurringSkips)
+      .where(and(eq(recurringSkips.recurringRuleId, ruleId), eq(recurringSkips.occurrenceDate, occurrenceDate)))
+      .run();
+    const newId = insertOccurrence(tx, rule, occurrenceDate);
+    if (newId !== undefined) return newId;
+    return (
+      tx
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(and(eq(transactions.recurringRuleId, ruleId), eq(transactions.occurrenceDate, occurrenceDate)))
+        .get()?.id ?? null
+    );
+  });
+  if (id !== null) refreshAccountsWidget();
+  return id;
+}
+
+// "Skip this one": no transaction, so no balance moves and no widget refresh.
+export function skipOccurrence(db: Db, ruleId: number, occurrenceDate: Date): void {
+  db.insert(recurringSkips).values({ recurringRuleId: ruleId, occurrenceDate }).onConflictDoNothing().run();
+}
+
+function lastOccurrenceOnOrBefore(rule: PendingRule, day: Date): Date | null {
+  const limit = nextDayStart(day);
+  let last: Date | null = null;
+  let cursor = rule.startDate;
+  while (cursor < limit && (!rule.endDate || cursor <= rule.endDate)) {
+    last = cursor;
+    cursor = addInterval(cursor, rule.intervalCount, rule.intervalUnit);
+  }
+  return last;
+}
+
+export interface ModeSwitchImpact {
+  /** Not-yet-due rows the app generated, removed when switching to Manual. */
+  removed: number;
+  /** Pending payments recorded when switching to Automatic. */
+  recorded: number;
+}
+
+// Switching Manual -> Automatic records what is still pending (on its due
+// dates; skipped stay skipped) and moves the watermark up to today, so the
+// automatic engine never resurrects anything older than the lookback.
+// Switching Automatic -> Manual removes future-dated rows the app generated
+// (never edited ones) and rewinds the watermark, so each next payment waits
+// for confirmation. Recorded and edited rows stay. `apply` false only counts.
+function switchRules(tx: Tx, rules: RecurringRule[], toManual: boolean, today: Date, apply: boolean): ModeSwitchImpact {
+  let removed = 0;
+  let recorded = 0;
+  for (const rule of rules) {
+    const last = lastOccurrenceOnOrBefore(rule, today);
+    if (toManual) {
+      const future = tx
+        .select({ id: transactions.id })
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.recurringRuleId, rule.id),
+            gte(transactions.occurrenceDate, nextDayStart(today)),
+            eq(transactions.isRecurringException, false),
+          ),
+        )
+        .all();
+      removed += future.length;
+      if (!apply) continue;
+      if (future.length > 0) {
+        tx.delete(transactions)
+          .where(inArray(transactions.id, future.map((f) => f.id)))
+          .run();
+      }
+      // Rewind only: never move the watermark forward past occurrences that
+      // were not yet generated.
+      const mt = rule.materializedThrough;
+      if (mt) {
+        const next = last === null ? null : mt < last ? mt : last;
+        tx.update(recurringRules).set({ materializedThrough: next }).where(eq(recurringRules.id, rule.id)).run();
+      }
+    } else {
+      const items = pendingOccurrences([rule], handledKeys(tx, [rule.id]), today);
+      recorded += items.length;
+      if (!apply) continue;
+      for (const item of items) insertOccurrence(tx, rule, item.date);
+      const mt = rule.materializedThrough;
+      if (last && (!mt || mt < last)) {
+        tx.update(recurringRules).set({ materializedThrough: last }).where(eq(recurringRules.id, rule.id)).run();
+      }
+    }
+  }
+  return { removed, recorded };
+}
+
+function globalModeSwitch(db: Db, manual: boolean, apply: boolean): ModeSwitchImpact {
+  const impact = db.transaction((tx) => {
+    if (readGlobalManual(tx) === manual) return { removed: 0, recorded: 0 };
+    // Rules with their own override keep it, so only the ones following the
+    // global setting change.
+    const following = tx.select().from(recurringRules).all().filter((r) => r.manualOverride === null);
+    const result = switchRules(tx, following, manual, todayStart(), apply);
+    if (apply) tx.update(settings).set({ recurringManualGlobal: manual }).run();
+    return result;
+  });
+  if (apply && (impact.removed > 0 || impact.recorded > 0)) refreshAccountsWidget();
+  return impact;
+}
+
+export const previewGlobalRecurringMode = (db: Db, manual: boolean) => globalModeSwitch(db, manual, false);
+export const setGlobalRecurringMode = (db: Db, manual: boolean) => globalModeSwitch(db, manual, true);
+
+function ruleModeSwitch(db: Db, ruleId: number, override: boolean | null, apply: boolean): ModeSwitchImpact {
+  const impact = db.transaction((tx) => {
+    const rule = tx.select().from(recurringRules).where(eq(recurringRules.id, ruleId)).get();
+    if (!rule) return { removed: 0, recorded: 0 };
+    const globalManual = readGlobalManual(tx);
+    const before = resolveRecurringManual(rule.manualOverride, globalManual);
+    const after = resolveRecurringManual(override, globalManual);
+    const result = before === after ? { removed: 0, recorded: 0 } : switchRules(tx, [rule], after, todayStart(), apply);
+    if (apply) tx.update(recurringRules).set({ manualOverride: override }).where(eq(recurringRules.id, ruleId)).run();
+    return result;
+  });
+  if (apply && (impact.removed > 0 || impact.recorded > 0)) refreshAccountsWidget();
+  return impact;
+}
+
+export const previewRuleMode = (db: Db, ruleId: number, override: boolean | null) => ruleModeSwitch(db, ruleId, override, false);
+export const setRuleModeOverride = (db: Db, ruleId: number, override: boolean | null) => ruleModeSwitch(db, ruleId, override, true);
+
+// The warning shown before a mode switch that changes data, or null when the
+// switch changes nothing yet (so no confirmation is needed).
+export function modeSwitchMessage(impact: ModeSwitchImpact, toManual: boolean): string | null {
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  if (toManual && impact.removed > 0) {
+    return `${plural(impact.removed, "upcoming payment", "upcoming payments")} the app scheduled automatically will be removed. Each payment will then ask you when it's due. Payments already recorded stay.`;
+  }
+  if (!toManual && impact.recorded > 0) {
+    return `${plural(impact.recorded, "pending payment", "pending payments")} will be recorded now, on their due dates. Skipped ones stay skipped.`;
+  }
+  return null;
 }
 
 const UNIT_LABELS: Record<RecurrenceUnit, string> = {

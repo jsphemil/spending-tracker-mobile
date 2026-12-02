@@ -13,3 +13,9 @@ export function resolveAccountSettings(account: Account, globalSettings: Setting
       account.showFutureTxEnabled ?? globalSettings.showFutureTxGlobal,
   };
 }
+
+// Recurring payments (spec.md section 5.29): a rule's own override wins, else
+// the global setting. true = Manual: due occurrences wait for "Mark paid".
+export function resolveRecurringManual(ruleOverride: boolean | null, globalManual: boolean): boolean {
+  return ruleOverride ?? globalManual;
+}

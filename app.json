@@ -2,7 +2,7 @@
   "expo": {
     "name": "Erebor",
     "slug": "spending-tracker-mobile",
-    "version": "5.2.1",
+    "version": "5.3.0",
     "scheme": "spendingtracker",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

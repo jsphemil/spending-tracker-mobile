@@ -68,7 +68,7 @@ export default function NewTransactionScreen() {
   if (duplicateId && duplicateRows === undefined) return null;
 
   return (
-    <View className="flex-1">
+    <View className="flex-1 bg-bg">
       {duplicateSource && (
         <Text className="px-4 pt-4 text-sm text-fg-muted">
           Duplicated from a previous transaction — dated today.

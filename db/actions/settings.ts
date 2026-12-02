@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import { db } from "../client";
 import { settings, type TagsView, type ThemePreference } from "../schema";
+import { refreshAccountsWidget } from "../../widgets/refresh";
 
 export function updateSettings(
   id: number,
@@ -30,4 +31,7 @@ export function updateSettings(
   }>,
 ): void {
   db.update(settings).set(patch).where(eq(settings.id, id)).run();
+  // The balance widgets show totals in the base currency, so changing it
+  // changes what they should show.
+  if (patch.baseCurrency !== undefined) refreshAccountsWidget();
 }

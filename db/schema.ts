@@ -143,7 +143,26 @@ export const recurringRules = sqliteTable("recurring_rules", {
   fundId: integer("fund_id").references((): AnySQLiteColumn => funds.id, {
     onDelete: "set null",
   }),
+  // Manual recording (spec.md §5.29, 5.3.0). null = follow the global setting
+  // (settings.recurringManualGlobal); false = always Automatic; true = always
+  // Manual — due occurrences wait for "Mark paid" instead of being recorded.
+  manualOverride: integer("manual_override", { mode: "boolean" }),
 });
+
+// Occurrences of a manual rule the owner chose to skip ("Skip this one"), or
+// deleted after recording. Not transactions, so no balance ever moves for
+// them; they only keep the occurrence out of the pending list and out of
+// automatic materialization if the rule later goes back to Automatic.
+export const recurringSkips = sqliteTable(
+  "recurring_skips",
+  {
+    recurringRuleId: integer("recurring_rule_id")
+      .notNull()
+      .references(() => recurringRules.id, { onDelete: "cascade" }),
+    occurrenceDate: integer("occurrence_date", { mode: "timestamp" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.recurringRuleId, table.occurrenceDate] })],
+);
 
 export const recurringRuleTags = sqliteTable(
   "recurring_rule_tags",
@@ -428,6 +447,11 @@ export const settings = sqliteTable("settings", {
     .default(false),
   reconcileReminderDaysBefore: integer("reconcile_reminder_days_before").notNull().default(1),
   reconcileReminderTime: text("reconcile_reminder_time").notNull().default("20:00"),
+  // Global default for how recurring payments are recorded (spec.md §5.29):
+  // false = Automatic (the original behaviour), true = "I confirm each one".
+  recurringManualGlobal: integer("recurring_manual_global", { mode: "boolean" })
+    .notNull()
+    .default(false),
 });
 
 // Home Screen Widget (spec.md §5.11) — which accounts the "Accounts &
