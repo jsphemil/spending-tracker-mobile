@@ -68,7 +68,7 @@
 
 - **Dashboard: fewer queries after each save** (deferred 2026-11-30, from the speed audit; owner chose to leave it for a later release). Each save makes the Dashboard run about 7 queries per account and load the financial year's rows; rewrite as grouped SQL (`GROUP BY account_id`, aggregate category sums). Touches financial figures, so needs Data/Test attention. Recorded in spec.md §5.28 "Speed and size".
 
-- **Usage observations 2026-12-01/02 — accepted now, release 5.3.0** (spec.md §5.29): (1) manual/automatic recording for recurring payments with a pending list; (2) keypad glitch when opening New Transaction from the widget "+"; (3) widgets not updating after recurring edits (missing refresh); (4) Safe to Spend card collapse button; (5) Safe to Spend "Choose accounts". Decisions 2026-12-02 are in the spec section.
+- **Usage observations 2026-12-01/02 — accepted now, release 5.3.0** (spec.md §5.29): (1) manual/automatic recording for recurring payments with a pending list; (2) keypad glitch when opening New Transaction from the widget "+"; (3) widgets not updating after recurring edits (missing refresh); (4) Safe to Spend card collapse button; (5) Safe to Spend "Choose accounts". Decisions 2026-12-02 are in the spec section. Built 2026-12-02; EAS vc40 in Internal testing 2026-12-03, awaiting the owner's Pixel check.
 
 ## In Progress
 
